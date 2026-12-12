@@ -37,7 +37,9 @@ impl DownloadTask {
 
             let layout = PieceLayout::new(
                 torr.info.piece_length,
-                torr.info.length.expect("Multi file downloads not supported."),
+                torr.info
+                    .length
+                    .expect("Multi file downloads not supported."),
             );
 
             let pieces = torr
@@ -70,7 +72,9 @@ impl DownloadTask {
                 torr.info.length.unwrap(),
             );
 
-            let _ = self.progress_tx.send(crate::tui::ProgressEvent::TrackerQuery);
+            let _ = self
+                .progress_tx
+                .send(crate::tui::ProgressEvent::TrackerQuery);
 
             let response = tracker_request.fetch_peer_info().await;
 

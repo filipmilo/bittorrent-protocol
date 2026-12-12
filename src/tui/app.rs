@@ -67,8 +67,7 @@ impl App {
                     self.events.push(format!("Tracker returned {count} peers"));
                 }
                 ProgressEvent::PeersDiscovered { count } => {
-                    self.events
-                        .push(format!("Re-announced, {count} new peers"));
+                    self.events.push(format!("Re-announced, {count} new peers"));
                 }
                 ProgressEvent::PieceDownloaded => {
                     self.downloaded += 1;
@@ -503,8 +502,7 @@ mod tests {
     }
 
     fn app_showing(peers: Vec<PeerRow>) -> (App, Instant) {
-        let (mut app, _tx, start) =
-            app_with_events(vec![started(), ProgressEvent::Peers(peers)]);
+        let (mut app, _tx, start) = app_with_events(vec![started(), ProgressEvent::Peers(peers)]);
 
         app.apply_pending_events(start);
 

@@ -509,8 +509,11 @@ impl ConnectionManager {
     fn next_piece_for(&self, address: &str) -> Option<u32> {
         let conn = self.connections.get(address)?;
 
-        self.piece_availability
-            .select(&conn.available_pieces, &self.bitfield, &self.requested_pieces)
+        self.piece_availability.select(
+            &conn.available_pieces,
+            &self.bitfield,
+            &self.requested_pieces,
+        )
     }
 
     fn assign(&mut self, address: &str, index: u32) {
@@ -666,14 +669,20 @@ mod tests {
     fn spare_bits_in_a_peers_bitfield_do_not_invent_pieces() {
         let bitfield = Bitfield::from(vec![0xFF, 0xFF], 10);
 
-        assert_eq!(bitfield.get_available_pieces(), (0..10).collect::<Vec<u32>>());
+        assert_eq!(
+            bitfield.get_available_pieces(),
+            (0..10).collect::<Vec<u32>>()
+        );
     }
 
     #[test]
     fn a_peer_bitfield_shorter_than_the_torrent_reports_what_it_has() {
         let bitfield = Bitfield::from(vec![0xFF], 21754);
 
-        assert_eq!(bitfield.get_available_pieces(), (0..8).collect::<Vec<u32>>());
+        assert_eq!(
+            bitfield.get_available_pieces(),
+            (0..8).collect::<Vec<u32>>()
+        );
         assert!(!bitfield.check_piece(21753));
     }
 }

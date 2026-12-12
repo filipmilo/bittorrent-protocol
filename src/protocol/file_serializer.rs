@@ -37,4 +37,3 @@ impl FileSerializer {
         Ok(())
     }
 }
-
