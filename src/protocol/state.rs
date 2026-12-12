@@ -31,6 +31,12 @@ pub struct TorrentState {
     pub have: String,
     pub status: Status,
     pub updated_at: String,
+    #[serde(default)]
+    pub download_rate: Option<u64>,
+    #[serde(default)]
+    pub peers_live: Option<usize>,
+    #[serde(default)]
+    pub pid: Option<u32>,
 }
 
 #[derive(Debug)]
@@ -178,6 +184,9 @@ mod tests {
             have: "8000".to_string(),
             status: Status::Downloading,
             updated_at: "2026-01-01T00:00:00Z".to_string(),
+            download_rate: None,
+            peers_live: None,
+            pid: None,
         }
     }
 
@@ -187,6 +196,26 @@ mod tests {
         let paths = StatePaths::new(dir.path(), "ab01");
         save_atomic(&sample(), &paths).unwrap();
         assert_eq!(load(&paths.json).unwrap(), Some(sample()));
+    }
+
+    #[test]
+    fn a_part_three_state_file_still_loads() {
+        let json = r#"{"version":1,"info_hash":"ab01","name":"n","destination":"/d","total_length":8,"piece_length":4,"piece_count":2,"have":"80","status":"stopped","updated_at":"2026-12-12T00:00:00Z"}"#;
+        assert_eq!(serde_json::from_str::<TorrentState>(json).unwrap().pid, None);
+    }
+
+    #[test]
+    fn live_values_round_trip_through_json() {
+        let live = TorrentState {
+            download_rate: Some(2_048),
+            peers_live: Some(7),
+            pid: Some(4_242),
+            ..sample()
+        };
+        let dir = tempfile::tempdir().unwrap();
+        let paths = StatePaths::new(dir.path(), "ab01");
+        save_atomic(&live, &paths).unwrap();
+        assert_eq!(load(&paths.json).unwrap(), Some(live));
     }
 
     #[test]
