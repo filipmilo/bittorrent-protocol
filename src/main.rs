@@ -10,6 +10,7 @@ use protocol::download_task::DownloadTask;
 
 mod cli;
 mod protocol;
+mod status;
 mod tui;
 
 #[tokio::main]

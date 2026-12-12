@@ -201,7 +201,10 @@ mod tests {
     #[test]
     fn a_part_three_state_file_still_loads() {
         let json = r#"{"version":1,"info_hash":"ab01","name":"n","destination":"/d","total_length":8,"piece_length":4,"piece_count":2,"have":"80","status":"stopped","updated_at":"2026-12-12T00:00:00Z"}"#;
-        assert_eq!(serde_json::from_str::<TorrentState>(json).unwrap().pid, None);
+        assert_eq!(
+            serde_json::from_str::<TorrentState>(json).unwrap().pid,
+            None
+        );
     }
 
     #[test]
