@@ -2,6 +2,7 @@ use std::time::Instant;
 
 use protocol::download_task::DownloadTask;
 
+mod cli;
 mod protocol;
 mod tui;
 
