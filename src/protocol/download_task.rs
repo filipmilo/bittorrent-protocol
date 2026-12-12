@@ -113,7 +113,7 @@ impl DownloadTask {
     }
 
     fn parse_file(file: Vec<u8>) -> Result<TorrentFile, String> {
-        let decoded_dictionary = Bencode::decode_dict(file);
+        let decoded_dictionary = Bencode::decode_dict(file)?;
 
         TorrentFile::try_from(decoded_dictionary)
     }

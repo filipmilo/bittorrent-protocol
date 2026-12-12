@@ -158,12 +158,15 @@ impl TrackerRequest {
 
         let response = reqwest::get(url).await?.bytes().await?;
 
-        let decoded_response = Bencode::decode_dict(
+        let decoded_response = match Bencode::decode_dict(
             response
                 .iter()
                 .map(|byte| byte.clone())
                 .collect::<Vec<u8>>(),
-        );
+        ) {
+            Ok(decoded) => decoded,
+            Err(err) => return Ok(TrackerResponse::Failure(err)),
+        };
 
         if decoded_response.contains_key("failure reason") {
             return Ok(TrackerResponse::Failure(
