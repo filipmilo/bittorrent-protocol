@@ -64,7 +64,8 @@ pub fn resolve_state_dir(
     xdg_state_home: Option<OsString>,
     home: Option<OsString>,
 ) -> Result<PathBuf, String> {
-    flag.or_else(|| non_empty(env).map(PathBuf::from))
+    flag.filter(|flag| !flag.as_os_str().is_empty())
+        .or_else(|| non_empty(env).map(PathBuf::from))
         .or_else(|| non_empty(xdg_state_home).map(|xdg| PathBuf::from(xdg).join(APP_NAME)))
         .or_else(|| {
             non_empty(home)
@@ -157,6 +158,14 @@ mod tests {
     }
 
     #[test]
+    fn an_empty_state_dir_flag_counts_as_unset() {
+        assert_eq!(
+            resolve_state_dir(Some(PathBuf::new()), None, None, Some("/h".into())).unwrap(),
+            PathBuf::from("/h/.local/state").join(APP_NAME)
+        );
+    }
+
+    #[test]
     fn no_home_and_no_override_is_an_error() {
         assert!(resolve_state_dir(None, None, None, None).is_err());
     }
@@ -182,11 +191,10 @@ mod tests {
 
     #[test]
     fn state_dir_from_env_creates_the_directory() {
-        let target =
-            std::env::temp_dir().join(format!("{APP_NAME}-cli-test-{}", std::process::id()));
+        let parent = tempfile::tempdir().unwrap();
+        let target = parent.path().join("state");
         let resolved = state_dir_from_env(Some(target.clone())).unwrap();
         assert_eq!(resolved, target);
         assert!(target.is_dir());
-        std::fs::remove_dir_all(&target).unwrap();
     }
 }

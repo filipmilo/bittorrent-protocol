@@ -2,10 +2,10 @@ use std::collections::HashMap;
 
 #[derive(Clone, Debug)]
 pub enum BencodeState {
-    String(Vec<u8>, Vec<u8>),
+    String(Vec<u8>),
     Dictionary(HashMap<String, BencodeState>, Vec<u8>),
-    List(Vec<BencodeState>, Vec<u8>),
-    Int(u64, Vec<u8>),
+    List(Vec<BencodeState>),
+    Int(u64),
 }
 
 pub type BencodedDictionary = HashMap<String, BencodeState>;
@@ -13,7 +13,7 @@ pub type BencodedDictionary = HashMap<String, BencodeState>;
 impl BencodeState {
     pub fn try_into_string(&self) -> Result<String, String> {
         match self {
-            BencodeState::String(value, _) => {
+            BencodeState::String(value) => {
                 Ok(value.iter().map(|&it| char::from(it)).collect::<String>())
             }
             _ => Err(String::from("Error parsing string!")),
@@ -21,21 +21,21 @@ impl BencodeState {
     }
     pub fn try_into_string_vec(&self) -> Result<Vec<u8>, String> {
         match self {
-            BencodeState::String(value, _) => Ok(value.clone()),
+            BencodeState::String(value) => Ok(value.clone()),
             _ => Err(String::from("Error parsing string vec!")),
         }
     }
 
     pub fn try_into_int(&self) -> Result<u64, String> {
         match self {
-            BencodeState::Int(value, _) => Ok(*value),
+            BencodeState::Int(value) => Ok(*value),
             _ => Err(String::from("Error parsing integer!")),
         }
     }
 
     pub fn try_into_list(&self) -> Result<Vec<BencodeState>, String> {
         match self {
-            BencodeState::List(value, _) => Ok(value.clone()),
+            BencodeState::List(value) => Ok(value.clone()),
             _ => Err(String::from("Error parsing list!")),
         }
     }
@@ -143,17 +143,17 @@ impl Bencode {
             Some(b'i') => {
                 let (end, value, raw) = Self::parse_int(slice, offset)?;
 
-                Ok((end, BencodeState::Int(value, raw.clone()), raw))
+                Ok((end, BencodeState::Int(value), raw))
             }
             Some(b'l') => {
                 let (end, value, raw) = Self::parse_list(slice, offset, depth)?;
 
-                Ok((end, BencodeState::List(value, raw.clone()), raw))
+                Ok((end, BencodeState::List(value), raw))
             }
             Some(_) => {
                 let (end, value, raw) = Self::parse_string(slice, offset)?;
 
-                Ok((end, BencodeState::String(value, raw.clone()), raw))
+                Ok((end, BencodeState::String(value), raw))
             }
         }
     }
