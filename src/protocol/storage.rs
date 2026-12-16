@@ -43,7 +43,8 @@ impl Storage {
     }
 
     pub fn write_piece(&mut self, index: u32, piece: &[u8]) -> io::Result<()> {
-        self.require_piece_of_size(index, piece.len())?;
+        self.require_piece_index(index)?;
+        self.require_piece_size(index, piece.len())?;
 
         self.piece_spans(index).iter().try_for_each(|span| {
             self.files[span.file].write_all_at(&piece[span.range.clone()], span.file_offset)
@@ -51,8 +52,8 @@ impl Storage {
     }
 
     pub fn read_piece(&mut self, index: u32) -> io::Result<Vec<u8>> {
+        self.require_piece_index(index)?;
         let size = self.layout.piece_size(index);
-        self.require_piece_of_size(index, size)?;
 
         let mut piece = vec![0u8; size];
         self.piece_spans(index).iter().try_for_each(|span| {
@@ -68,7 +69,7 @@ impl Storage {
     pub fn files_match(dest: &Path, info: &Info) -> bool {
         info.files().iter().all(|entry| {
             fs::metadata(entry_path(dest, &entry.path))
-                .is_ok_and(|metadata| metadata.len() == entry.length)
+                .is_ok_and(|metadata| metadata.is_file() && metadata.len() == entry.length)
         })
     }
 
@@ -80,20 +81,31 @@ impl Storage {
         )
     }
 
-    fn require_piece_of_size(&self, index: u32, len: usize) -> io::Result<()> {
-        let in_range = (index as usize) < self.layout.piece_count();
+    fn require_piece_index(&self, index: u32) -> io::Result<()> {
+        if (index as usize) < self.layout.piece_count() {
+            Ok(())
+        } else {
+            Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                format!(
+                    "piece {index} is beyond the torrent ({} pieces)",
+                    self.layout.piece_count()
+                ),
+            ))
+        }
+    }
 
-        (in_range && len == self.layout.piece_size(index))
-            .then_some(())
-            .ok_or_else(|| {
-                io::Error::new(
-                    io::ErrorKind::InvalidInput,
-                    format!(
-                        "piece {index} of {len} bytes does not fit the torrent layout ({} pieces)",
-                        self.layout.piece_count()
-                    ),
-                )
-            })
+    fn require_piece_size(&self, index: u32, len: usize) -> io::Result<()> {
+        let expected = self.layout.piece_size(index);
+
+        if len == expected {
+            Ok(())
+        } else {
+            Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                format!("piece {index} is {len} bytes, the torrent layout expects {expected}"),
+            ))
+        }
     }
 }
 
@@ -342,5 +354,52 @@ mod tests {
             storage.read_piece(2).unwrap_err().kind(),
             io::ErrorKind::InvalidInput
         );
+    }
+
+    #[test]
+    fn a_piece_index_whose_offset_would_overflow_is_an_error_not_a_panic() {
+        let info = parse_info(
+            b"d6:lengthi8e4:name1:a12:piece lengthi4611686018427387904e6:pieces20:aaaaaaaaaaaaaaaaaaaae",
+        )
+        .unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let mut storage = Storage::create(dir.path(), &info).unwrap();
+
+        assert_eq!(
+            storage.write_piece(5, b"").unwrap_err().kind(),
+            io::ErrorKind::InvalidInput
+        );
+        assert_eq!(
+            storage.read_piece(5).unwrap_err().kind(),
+            io::ErrorKind::InvalidInput
+        );
+    }
+
+    #[test]
+    fn files_match_is_false_when_a_directory_stands_where_a_file_belongs() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::create_dir_all(dir.path().join("root/a")).unwrap();
+        fs::create_dir_all(dir.path().join("root/y.bin")).unwrap();
+        fs::write(dir.path().join("root/a/x.txt"), b"abc").unwrap();
+
+        assert!(!Storage::files_match(dir.path(), &multi_info()));
+    }
+
+    #[test]
+    fn a_ragged_final_piece_spanning_files_round_trips() {
+        let info = parse_info(
+            b"d5:filesld6:lengthi3e4:pathl1:aeed6:lengthi4e4:pathl1:beee4:name4:root12:piece lengthi4e6:pieces40:aaaaaaaaaaaaaaaaaaaabbbbbbbbbbbbbbbbbbbbe",
+        )
+        .unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let mut storage = Storage::create(dir.path(), &info).unwrap();
+        storage.write_piece(0, b"abcd").unwrap();
+        storage.write_piece(1, b"efg").unwrap();
+
+        assert_eq!(contents(&dir, "root/a"), b"abc");
+        assert_eq!(contents(&dir, "root/b"), b"defg");
+        assert_eq!(storage.read_piece(0).unwrap(), b"abcd");
+        assert_eq!(storage.read_piece(1).unwrap(), b"efg");
+        assert!(Storage::files_match(dir.path(), &info));
     }
 }

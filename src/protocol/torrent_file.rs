@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use super::bencode::{BencodeState, BencodedDictionary};
 
 const PIECE_HASH_LENGTH: usize = 20;
@@ -97,6 +99,22 @@ fn required<'a>(
         .ok_or_else(|| format!("Error parsing {context}, missing \"{key}\"."))
 }
 
+fn reject_duplicate_paths(files: &[FileEntry]) -> Result<(), String> {
+    let mut seen = HashSet::new();
+
+    files
+        .iter()
+        .map(|file| file.path.join("/"))
+        .try_for_each(|path| {
+            if seen.contains(&path) {
+                Err(format!("Error parsing Info, duplicate file path {path:?}."))
+            } else {
+                seen.insert(path);
+                Ok(())
+            }
+        })
+}
+
 fn safe_segment(value: &BencodeState) -> Result<String, String> {
     let segment = String::from_utf8(value.try_into_string_vec()?)
         .map_err(|error| format!("Torrent path is not valid UTF-8: {error}"))?;
@@ -138,6 +156,8 @@ impl TryFrom<BencodedDictionary> for Info {
                 .iter()
                 .try_fold(0u64, |total, file| total.checked_add(file.length))
                 .ok_or_else(|| String::from("Error parsing Info, file lengths overflow."))?;
+
+            reject_duplicate_paths(files)?;
         }
 
         let piece_length = required(&value, "piece length", "Info")?.try_into_int()?;
@@ -306,5 +326,12 @@ e4:name4:root12:piece lengthi4e6:pieces40:aaaaaaaaaaaaaaaaaaaabbbbbbbbbbbbbbbbbb
     fn a_file_entry_with_an_empty_path_is_rejected() {
         let pathless = b"d5:filesld6:lengthi1e4:pathleee4:name4:root12:piece lengthi4e6:pieces20:aaaaaaaaaaaaaaaaaaaae";
         assert!(parse_info(pathless).is_err());
+    }
+
+    #[test]
+    fn a_torrent_with_duplicate_file_paths_is_rejected_naming_the_path() {
+        let duplicated = b"d5:filesld6:lengthi1e4:pathl1:a5:x.txteed6:lengthi1e4:pathl1:a5:x.txteee4:name4:root12:piece lengthi4e6:pieces20:aaaaaaaaaaaaaaaaaaaae";
+        let error = parse_info(duplicated).unwrap_err();
+        assert!(error.contains("a/x.txt"), "{error}");
     }
 }
