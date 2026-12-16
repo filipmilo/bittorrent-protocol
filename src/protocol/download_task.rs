@@ -103,6 +103,9 @@ impl DownloadTask {
             have: String::new(),
             status: Status::Downloading,
             updated_at: String::new(),
+            download_rate: None,
+            peers_live: None,
+            pid: None,
         };
         Ok(PreparedDownload {
             torrent,
