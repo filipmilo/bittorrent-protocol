@@ -19,7 +19,7 @@
   - `from_hex` rejects odd length, non-hex chars, and a byte length ≠ `piece_count.div_ceil(8)`
   - `pub fn hex(bytes: &[u8]) -> String` in `utils.rs` (lowercase, no `%`)
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```rust
 #[test]
@@ -42,10 +42,10 @@ fn hex_of_the_wrong_length_is_rejected() {
 fn info_hash_hex_is_plain_lowercase() { assert_eq!(hex(&[0xAB, 0x01]), "ab01"); }
 ```
 
-- [ ] **Step 2: Run `cargo test bitfield::tests` — expect FAIL.**
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run `cargo test` — expect PASS.**
-- [ ] **Step 5: Commit** `refactor: move Bitfield to its own module and add hex encoding`
+- [x] **Step 2: Run `cargo test bitfield::tests` — expect FAIL.**
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Run `cargo test` — expect PASS.**
+- [x] **Step 5: Commit** `refactor: move Bitfield to its own module and add hex encoding`
 
 ### Task 3.2: State file
 
@@ -63,7 +63,7 @@ fn info_hash_hex_is_plain_lowercase() { assert_eq!(hex(&[0xAB, 0x01]), "ab01"); 
   - `pub fn load(path: &Path) -> Result<Option<TorrentState>, String>` (`Ok(None)` when absent, `Err` when unreadable or invalid)
   - `pub fn now_rfc3339() -> String` (`humantime::format_rfc3339_seconds(SystemTime::now())`)
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```rust
 #[test]
@@ -112,10 +112,10 @@ fn garbage_json_is_an_error_not_a_panic() {
 
 `sample()` builds a `TorrentState` with `version: STATE_VERSION`, `piece_count: 12`, `have: "8000"` (hex for 12 pieces is 4 chars), `status: Status::Downloading`.
 
-- [ ] **Step 2: Run `cargo test state::tests` — expect FAIL.**
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run `cargo test state::tests` — expect PASS.**
-- [ ] **Step 5: Commit** `feat: per-torrent JSON state file with atomic writes`
+- [x] **Step 2: Run `cargo test state::tests` — expect FAIL.**
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Run `cargo test state::tests` — expect PASS.**
+- [x] **Step 5: Commit** `feat: per-torrent JSON state file with atomic writes`
 
 ### Task 3.3: Resume decision and recheck
 
@@ -188,7 +188,7 @@ fn recheck_keeps_only_pieces_whose_hash_matches() {
 **Interfaces:**
 - Produces: `pub fn acquire_lock(path: &Path) -> Result<std::fs::File, String>` — opens/creates the file, `try_lock()`; on `TryLockError::WouldBlock` returns `Err("already running")`. The returned `File` must be held for the life of the download.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 ```rust
 #[test]
@@ -208,10 +208,10 @@ fn the_lock_is_released_when_dropped() {
 }
 ```
 
-- [ ] **Step 2: Run — expect FAIL.**
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run — expect PASS.**
-- [ ] **Step 5: Commit** `feat: refuse to run the same torrent twice`
+- [x] **Step 2: Run — expect FAIL.**
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Run — expect PASS.**
+- [x] **Step 5: Commit** `feat: refuse to run the same torrent twice`
 
 ### Task 3.5: Resume wired through the download
 
