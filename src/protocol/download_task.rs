@@ -333,14 +333,14 @@ mod tests {
     }
 
     #[test]
-    fn a_multi_file_torrent_is_rejected_with_the_path() {
+    fn a_torrent_without_a_file_layout_is_rejected_with_the_path() {
         let err = rejection(TorrentBytes {
             length: None,
             ..TorrentBytes::default()
         });
 
         assert!(err.contains("sample.torrent"), "{err}");
-        assert!(err.contains("multi-file"), "{err}");
+        assert!(err.contains(r#"neither "length" nor "files""#), "{err}");
     }
 
     #[test]
@@ -386,7 +386,8 @@ mod tests {
                     ..TorrentBytes::default()
                 });
 
-                assert!(err.contains("unsafe file name"), "{name}: {err}");
+                assert!(err.contains("Unsafe path segment"), "{name}: {err}");
+                assert!(err.contains(name), "{name}: {err}");
             });
     }
 
