@@ -13,12 +13,12 @@
 - Create: `LICENSE-MIT`, `LICENSE-APACHE` (or whatever the owner picks), `CONTRIBUTING.md`
 - Modify: `Cargo.toml` (`license`, `description`, `repository = "https://github.com/filipmilo/bittorrent-protocol"`, `readme`), `.gitignore`
 
-- [ ] **Step 1: Ask the owner which license.** Proposal from the spec: `MIT OR Apache-2.0`. Do not proceed without an answer.
-- [ ] **Step 2: Add the license text(s) with the owner's name and 2026, set `license` in `Cargo.toml`.**
-- [ ] **Step 3: `CONTRIBUTING.md`:** build/test commands (`cargo fmt`, `cargo clippy -- -D warnings`, `cargo test`), conventional commits, the no-comments/functional style rule, where specs and plans live.
-- [ ] **Step 4: `.gitignore`:** keep current entries; add `*.torrent` outside `tests/`, `zbornik/` only if the owner says so.
-- [ ] **Step 5: Run `cargo package --list --allow-dirty | head`; no ISOs, logs, or torrents are included.**
-- [ ] **Step 6: Commit** `docs: add license and contributing guide`
+- [x] **Step 1: Ask the owner which license.** Proposal from the spec: `MIT OR Apache-2.0`. Do not proceed without an answer.
+- [x] **Step 2: Add the license text(s) with the owner's name and 2026, set `license` in `Cargo.toml`.**
+- [x] **Step 3: `CONTRIBUTING.md`:** build/test commands (`cargo fmt`, `cargo clippy -- -D warnings`, `cargo test`), conventional commits, the no-comments/functional style rule, where specs and plans live.
+- [x] **Step 4: `.gitignore`:** keep current entries; add `*.torrent` outside `tests/`, `zbornik/` only if the owner says so.
+- [x] **Step 5: Run `cargo package --list --allow-dirty | head`; no ISOs, logs, or torrents are included.**
+- [x] **Step 6: Commit** `docs: add license and contributing guide`
 
 ### Task 6.2: README
 
