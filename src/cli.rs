@@ -16,6 +16,8 @@ pub struct Cli {
 pub enum Command {
     #[command(about = "Download a torrent")]
     Download(DownloadArgs),
+    #[command(about = "Show saved download status")]
+    Status(StatusArgs),
 }
 
 #[derive(Args, Clone)]
@@ -43,6 +45,15 @@ pub struct DownloadArgs {
         help = "Verify existing pieces against the torrent before downloading"
     )]
     pub recheck: bool,
+}
+
+#[derive(Args)]
+pub struct StatusArgs {
+    pub query: Option<String>,
+    #[arg(long)]
+    pub json: bool,
+    #[arg(long, value_name = "DIR", help = state_dir_help())]
+    pub state_dir: Option<PathBuf>,
 }
 
 pub fn state_dir_env_var() -> String {
@@ -109,6 +120,25 @@ mod tests {
     use std::path::PathBuf;
 
     #[test]
+    fn status_accepts_query_json_and_state_dir() {
+        let cli = Cli::try_parse_from([
+            APP_NAME,
+            "status",
+            "debian",
+            "--json",
+            "--state-dir",
+            "/tmp/status",
+        ])
+        .unwrap();
+        let Command::Status(args) = cli.command else {
+            panic!("expected status");
+        };
+        assert_eq!(args.query.as_deref(), Some("debian"));
+        assert!(args.json);
+        assert_eq!(args.state_dir, Some("/tmp/status".into()));
+    }
+
+    #[test]
     fn download_requires_a_torrent() {
         assert!(Cli::try_parse_from([APP_NAME, "download"]).is_err());
     }
@@ -117,7 +147,10 @@ mod tests {
     fn dest_defaults_to_current_dir() {
         let Command::Download(args) = Cli::try_parse_from([APP_NAME, "download", "a.torrent"])
             .unwrap()
-            .command;
+            .command
+        else {
+            panic!("expected download");
+        };
         assert_eq!(args.dest, PathBuf::from("."));
         assert_eq!(args.state_dir, None);
     }
@@ -127,7 +160,10 @@ mod tests {
         let Command::Download(args) =
             Cli::try_parse_from([APP_NAME, "download", "a.torrent", "-d", "/tmp/out"])
                 .unwrap()
-                .command;
+                .command
+        else {
+            panic!("expected download");
+        };
         assert_eq!(args.dest, PathBuf::from("/tmp/out"));
     }
 

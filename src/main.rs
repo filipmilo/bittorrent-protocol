@@ -2,10 +2,11 @@ use std::fs::OpenOptions;
 use std::path::Path;
 use std::process::ExitCode;
 use std::time::Instant;
+use std::time::SystemTime;
 
 use clap::Parser;
 
-use cli::{APP_NAME, Cli, Command, DownloadArgs, state_dir_from_env};
+use cli::{APP_NAME, Cli, Command, DownloadArgs, StatusArgs, state_dir_from_env};
 use protocol::download_task::DownloadTask;
 
 mod cli;
@@ -15,7 +16,11 @@ mod tui;
 
 #[tokio::main]
 async fn main() -> ExitCode {
-    match download(Cli::parse()).await {
+    let result = match Cli::parse().command {
+        Command::Download(args) => download(args).await,
+        Command::Status(args) => show_status(args),
+    };
+    match result {
         Ok(exit_code) => exit_code,
         Err(message) => {
             let message = message.replace('\r', "\\r").replace('\n', "\\n");
@@ -25,9 +30,31 @@ async fn main() -> ExitCode {
     }
 }
 
-async fn download(cli: Cli) -> Result<ExitCode, String> {
-    let Command::Download(args) = cli.command;
+fn show_status(args: StatusArgs) -> Result<ExitCode, String> {
+    let state_dir = state_dir_from_env(args.state_dir)?;
+    let states = status::load_all(&state_dir)
+        .into_iter()
+        .filter(|state| {
+            args.query
+                .as_deref()
+                .is_none_or(|query| status::matches(state, query))
+        })
+        .collect::<Vec<_>>();
 
+    if args.json {
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&states).map_err(|error| error.to_string())?
+        );
+    } else if states.is_empty() {
+        println!("no downloads found in {}", state_dir.display());
+    } else {
+        print!("{}", status::render_table(&states, SystemTime::now()));
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+async fn download(args: DownloadArgs) -> Result<ExitCode, String> {
     let state_dir = state_dir_from_env(args.state_dir.clone())?;
     let _log_guard = init_logging(&log_path(&args, &state_dir))?;
 

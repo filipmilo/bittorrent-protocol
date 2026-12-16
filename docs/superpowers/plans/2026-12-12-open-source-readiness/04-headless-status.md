@@ -149,7 +149,7 @@ fn detached_argv_is_absolute_and_headless() {
   - `pub fn render_table(states: &[TorrentState], now: SystemTime) -> String` — columns `NAME  PROGRESS  RATE  PEERS  STATUS` as in the spec; progress is `xx.x%  have/total`; rate and peers are `-` unless `Shown::Downloading`
   - `--json` prints `serde_json::to_string_pretty(&filtered)`; no matches prints `no downloads found in <dir>` and exits 0
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```rust
 #[test]
@@ -188,9 +188,9 @@ fn load_all_skips_files_that_do_not_parse() {
 }
 ```
 
-- [ ] **Step 2: Run — expect FAIL.** **Step 3: Implement.** **Step 4: Run `cargo test` — expect PASS.**
+- [x] **Step 2: Run — expect FAIL.** **Step 3: Implement.** **Step 4: Run `cargo test` — expect PASS.**
 - [ ] **Step 5: Manual (spec "done when"):** detach a download, `status` shows it progressing; `kill -TERM` it, `status` shows `stopped`; `kill -9` another, after 15 s `status` shows `interrupted`; `status --json | jq length` works.
-- [ ] **Step 6: Commit** `feat: status command reading per-torrent state files`
+- [x] **Step 6: Commit** `feat: status command reading per-torrent state files`
 
 ## Verification
 
