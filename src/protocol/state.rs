@@ -1,4 +1,4 @@
-use std::fs::{self, File};
+use std::fs::{self, File, OpenOptions, TryLockError};
 use std::io::{self, ErrorKind, Write};
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
@@ -72,6 +72,23 @@ pub fn load(path: &Path) -> Result<Option<TorrentState>, String> {
     }
 }
 
+pub fn acquire_lock(path: &Path) -> Result<File, String> {
+    let file = OpenOptions::new()
+        .create(true)
+        .write(true)
+        .truncate(false)
+        .open(path)
+        .map_err(|error| format!("cannot open lock file {}: {error}", path.display()))?;
+    match file.try_lock() {
+        Ok(()) => Ok(file),
+        Err(TryLockError::WouldBlock) => Err(format!(
+            "this torrent is already running (lock held on {})",
+            path.display()
+        )),
+        Err(TryLockError::Error(error)) => Err(format!("cannot lock {}: {error}", path.display())),
+    }
+}
+
 pub fn now_rfc3339() -> String {
     humantime::format_rfc3339_seconds(SystemTime::now()).to_string()
 }
@@ -140,5 +157,21 @@ mod tests {
         let path = dir.path().join("x.json");
         std::fs::write(&path, b"not json").unwrap();
         assert!(load(&path).is_err());
+    }
+
+    #[test]
+    fn a_second_lock_on_the_same_torrent_is_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("ab01.lock");
+        let _held = acquire_lock(&path).unwrap();
+        assert!(acquire_lock(&path).unwrap_err().contains("already running"));
+    }
+
+    #[test]
+    fn the_lock_is_released_when_dropped() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("ab01.lock");
+        drop(acquire_lock(&path).unwrap());
+        assert!(acquire_lock(&path).is_ok());
     }
 }
