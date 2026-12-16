@@ -180,7 +180,7 @@ fn files_match_detects_a_truncated_file() {
 - Consumes: `Storage` (2.3), `Info::total_length` (2.1)
 - Produces: `PreparedDownload` holds `Storage`; `Started.output_path` is `Storage::root(dest, info)` as a display string; the tracker's `left` is `total_length()`.
 
-- [ ] **Step 1: Write the failing test** in `download_task.rs`
+- [x] **Step 1: Write the failing test** in `download_task.rs`
 
 ```rust
 #[test]
@@ -198,15 +198,15 @@ fn preparing_into_an_unwritable_destination_is_an_error() {
 
 `SINGLE_FILE_TORRENT` is a literal bencoded metainfo with `announce` and the single-file `info` from Task 2.1. The `probe` line skips the test when it runs as root, where permissions are not enforced.
 
-- [ ] **Step 2: Run `cargo test` — expect FAIL.**
-- [ ] **Step 3: Implement the wiring.** Remove every remaining "multi file not supported" path.
-- [ ] **Step 4: Run `cargo test` — expect PASS. Manual end-to-end: take `MULTI_TORRENT` from the overview's Reference data (ask the user if it is not set), download it with `-d /tmp/multi`, and confirm every file is present at its full length; then confirm a single-file torrent still downloads.**
-- [ ] **Step 5: Add the on-disk verifier** used by every later plan's verification: an `#[ignore]`d test
+- [x] **Step 2: Run `cargo test` — expect FAIL.**
+- [x] **Step 3: Implement the wiring.** Remove every remaining "multi file not supported" path.
+- [x] **Step 4: Run `cargo test` — expect PASS. Manual end-to-end: take `MULTI_TORRENT` from the overview's Reference data (ask the user if it is not set), download it with `-d /tmp/multi`, and confirm every file is present at its full length; then confirm a single-file torrent still downloads.**
+- [x] **Step 5: Add the on-disk verifier** used by every later plan's verification: an `#[ignore]`d test
   `rehash_downloaded_torrent` in `download_task.rs` that reads env vars `VERIFY_TORRENT` and `VERIFY_DEST`, parses the
   metainfo, opens `Storage::create(dest, &info)`, and asserts every piece's SHA-1 from `read_piece` equals the
   metainfo hash, printing the first mismatching index on failure. Run it:
   `VERIFY_TORRENT=<t> VERIFY_DEST=/tmp/multi cargo test rehash_downloaded_torrent -- --ignored` — expect PASS.
-- [ ] **Step 6: Commit** `feat: download multi-file torrents`
+- [x] **Step 6: Commit** `feat: download multi-file torrents`
 
 ## Verification
 
@@ -230,11 +230,11 @@ Run after the last task, from a clean build. Every check must pass before shippi
 
 ## Definition of Done
 
-- [ ] Tasks 2.1–2.4 are complete, each its own commit.
-- [ ] Every Verification check passed; output in the PR body.
-- [ ] `file_serializer.rs` is deleted; no "not supported" multi-file messages remain (`grep -rni "not supported" src`).
-- [ ] `rehash_downloaded_torrent` exists and is documented in the PR body as the verifier for later plans.
-- [ ] Review Focus #2 is covered by `preparing_into_an_unwritable_destination_is_an_error`.
+- [x] Tasks 2.1–2.4 are complete, each its own commit.
+- [x] Every Verification check passed; output in the PR body.
+- [x] `file_serializer.rs` is deleted; no "not supported" multi-file messages remain (`grep -rni "not supported" src`).
+- [x] `rehash_downloaded_torrent` exists and is documented in the PR body as the verifier for later plans.
+- [x] Review Focus #2 is covered by `preparing_into_an_unwritable_destination_is_an_error`.
 
 ## Ship
 
