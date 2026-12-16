@@ -12,6 +12,7 @@ use cli::{
 use protocol::download_task::{DownloadTask, PreparedDownload};
 
 mod cli;
+mod detach;
 mod headless;
 mod protocol;
 mod status;
@@ -63,7 +64,7 @@ async fn download(args: DownloadArgs) -> Result<ExitCode, String> {
     let log_path = match mode {
         RunMode::Tui => Some(log_path(&args, &state_dir)),
         RunMode::Headless => args.log_file.clone(),
-        RunMode::Detach => return Err("detached mode is unavailable".into()),
+        RunMode::Detach => return start_detached(&args, &state_dir),
     };
     let _log_guard = init_logging(log_path.as_deref())?;
     let prepared = DownloadTask::prepare(&args, &state_dir).inspect_err(|message| {
@@ -77,6 +78,17 @@ async fn download(args: DownloadArgs) -> Result<ExitCode, String> {
     }
 
     run_tui(prepared).await
+}
+
+fn start_detached(args: &DownloadArgs, state_dir: &Path) -> Result<ExitCode, String> {
+    let (name, info_hash) = DownloadTask::describe(&args.torrent)?;
+    let cwd = std::env::current_dir()
+        .map_err(|error| format!("cannot read current directory: {error}"))?;
+    let argv = detach::detached_argv(args, state_dir, &cwd);
+    let pid = detach::spawn_detached(argv)
+        .map_err(|error| format!("cannot start detached download: {error}"))?;
+    println!("started {name} (pid {pid}); check with: {APP_NAME} status {info_hash}");
+    Ok(ExitCode::SUCCESS)
 }
 
 async fn run_tui(prepared: PreparedDownload) -> Result<ExitCode, String> {

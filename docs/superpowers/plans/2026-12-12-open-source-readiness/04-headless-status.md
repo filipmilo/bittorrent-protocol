@@ -117,7 +117,7 @@ fn an_event_is_appended_to_the_announce_url() {
   - `pub fn spawn_detached(argv: Vec<OsString>) -> std::io::Result<u32>` — `Command::new(std::env::current_exe()?)`, stdin/stdout/stderr null, `.process_group(0)`, returns the child pid
   - `main` in `RunMode::Detach` prints `started <name> (pid <pid>); check with: <APP_NAME> status` and exits 0. `prepare` is **not** called in the parent (the child takes the lock); the parent only checks the torrent parses so typos fail in the foreground.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 ```rust
 #[test]
@@ -129,9 +129,9 @@ fn detached_argv_is_absolute_and_headless() {
 }
 ```
 
-- [ ] **Step 2: Run — expect FAIL.** **Step 3: Implement.** **Step 4: Run `cargo test` — expect PASS.**
+- [x] **Step 2: Run — expect FAIL.** **Step 3: Implement.** **Step 4: Run `cargo test` — expect PASS.**
 - [ ] **Step 5: Manual:** `--detach` returns immediately; close the terminal; from a new terminal `pgrep -f <APP_NAME>` still shows it; the state file keeps updating.
-- [ ] **Step 6: Commit** `feat: detach downloads into the background`
+- [x] **Step 6: Commit** `feat: detach downloads into the background`
 
 ### Task 4.5: `status` command
 

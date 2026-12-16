@@ -1,4 +1,3 @@
-use std::fmt::Display;
 use std::fs::{self, File};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::Sender;
@@ -48,13 +47,8 @@ pub struct PreparedDownload {
 
 impl DownloadTask {
     pub fn prepare(args: &DownloadArgs, state_dir: &Path) -> Result<PreparedDownload, String> {
-        let torrent_path = &args.torrent;
         let dest = &args.dest;
-        let naming_torrent = |reason: &dyn Display| format!("{}: {reason}", torrent_path.display());
-
-        let bytes = fs::read(torrent_path).map_err(|error| naming_torrent(&error))?;
-        let torrent = Self::parse_file(bytes.clone()).map_err(|error| naming_torrent(&error))?;
-        let total_length = Self::validated_length(&torrent.info).map_err(|e| naming_torrent(&e))?;
+        let (bytes, torrent, total_length) = Self::read_torrent(&args.torrent)?;
         let info_hash = hex(&sha1(&torrent.info_raw).0);
         let paths = StatePaths::new(state_dir, &info_hash);
         let lock = acquire_lock(&paths.lock)?;
@@ -124,6 +118,21 @@ impl DownloadTask {
             recorder: StateRecorder::new(state, paths, STATE_WRITE_INTERVAL),
             lock,
         })
+    }
+
+    pub fn describe(path: &Path) -> Result<(String, String), String> {
+        let (_, torrent, _) = Self::read_torrent(path)?;
+        let info_hash = hex(&sha1(&torrent.info_raw).0);
+        Ok((torrent.info.name, info_hash))
+    }
+
+    fn read_torrent(path: &Path) -> Result<(Vec<u8>, TorrentFile, u64), String> {
+        let bytes = fs::read(path).map_err(|error| format!("{}: {error}", path.display()))?;
+        let torrent = Self::parse_file(bytes.clone())
+            .map_err(|error| format!("{}: {error}", path.display()))?;
+        let total_length = Self::validated_length(&torrent.info)
+            .map_err(|error| format!("{}: {error}", path.display()))?;
+        Ok((bytes, torrent, total_length))
     }
 
     fn piece_hashes(info: &Info) -> Vec<String> {

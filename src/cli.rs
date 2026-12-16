@@ -93,7 +93,9 @@ fn state_dir_help() -> String {
 }
 
 fn log_file_help() -> String {
-    format!("Log file path [default: <state-dir>/{APP_NAME}.log]")
+    format!(
+        "Log file path [default: stdout in headless mode, <state-dir>/{APP_NAME}.log otherwise]"
+    )
 }
 
 fn non_empty(value: Option<OsString>) -> Option<OsString> {
