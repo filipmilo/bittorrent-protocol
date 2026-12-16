@@ -11,6 +11,7 @@ use super::{
     constants::{
         END_GAME_PIECE_THRESHOLD, MIN_ANNOUNCE_GAP, PEER_FLOOR, ROSTER_CAP, TARGET_LIVE_PEERS,
     },
+    download_task::Outcome,
     peer_roster::{Lifecycle, Roster},
     piece_layout::PieceLayout,
     state::{StateRecorder, Status},
@@ -227,7 +228,7 @@ impl ConnectionManager {
         }
     }
 
-    pub async fn download(&mut self) {
+    pub async fn download(&mut self) -> Outcome {
         self.publish_peers();
 
         loop {
@@ -239,8 +240,8 @@ impl ConnectionManager {
                 }
                 message = self.rx.recv() => {
                     let Some(message) = message else { break };
-                    if self.handle_message(message) {
-                        return;
+                    if let Some(outcome) = self.handle_message(message) {
+                        return outcome;
                     }
                     self.request_peers_if_short();
                 }
@@ -248,9 +249,10 @@ impl ConnectionManager {
         }
         self.state
             .record(&self.bitfield, Status::Stopped, Instant::now());
+        Outcome::Stopped
     }
 
-    fn handle_message(&mut self, message: ManagerMessage) -> bool {
+    fn handle_message(&mut self, message: ManagerMessage) -> Option<Outcome> {
         match message {
             ManagerMessage::PeersDiscovered(peers) => {
                 let shortfall = TARGET_LIVE_PEERS.saturating_sub(self.live_peers());
@@ -268,37 +270,37 @@ impl ConnectionManager {
 
                 self.publish_peers();
 
-                false
+                None
             }
             ManagerMessage::Handshaking(peer_ip) => {
                 self.roster.mark(&peer_ip, Lifecycle::Handshaking);
                 self.publish_peers();
 
-                false
+                None
             }
             ManagerMessage::Connected(peer_ip, handle) => {
                 self.roster.mark(&peer_ip, Lifecycle::Live);
                 self.connections.insert(peer_ip, handle);
                 self.publish_peers();
 
-                false
+                None
             }
             ManagerMessage::ConnectionFailed(peer_ip) => {
                 self.release_peer(&peer_ip);
                 self.publish_peers();
 
-                false
+                None
             }
             ManagerMessage::Disconnected(peer_ip) => {
                 self.release_peer(&peer_ip);
                 self.fill_request_slots();
                 self.publish_peers();
 
-                false
+                None
             }
             ManagerMessage::ChokeState(peer_ip, choked) => {
                 let Some(conn) = self.connections.get_mut(&peer_ip) else {
-                    return false;
+                    return None;
                 };
 
                 conn.choked = choked;
@@ -321,11 +323,11 @@ impl ConnectionManager {
                 self.fill_request_slots();
                 self.publish_peers();
 
-                false
+                None
             }
             ManagerMessage::PiecesAvailable(peer_ip, pieces) => {
                 let Some(conn) = self.connections.get_mut(&peer_ip) else {
-                    return false;
+                    return None;
                 };
 
                 // A `Have` only nudges the piece count by one, and arrives once per
@@ -349,11 +351,11 @@ impl ConnectionManager {
                     self.publish_peers();
                 }
 
-                false
+                None
             }
             ManagerMessage::PieceRecieved(from, index, piece) => {
                 let Some(conn) = self.connections.get_mut(&from) else {
-                    return false;
+                    return None;
                 };
 
                 conn.is_downloading = false;
@@ -362,7 +364,7 @@ impl ConnectionManager {
                 if self.bitfield.check_piece(index) {
                     self.publish_peers();
 
-                    return false;
+                    return None;
                 }
 
                 let (_, hex_hash) = sha1(&piece);
@@ -381,16 +383,17 @@ impl ConnectionManager {
                     self.fill_request_slots();
                     self.publish_peers();
 
-                    return false;
+                    return None;
                 }
 
                 if let Err(error) = self.storage.write_piece(index, &piece) {
                     self.state
                         .record(&self.bitfield, Status::Failed, Instant::now());
+                    let reason = format!("cannot write piece {index}: {error}");
                     let _ = self.progress_tx.send(ProgressEvent::Failed {
-                        reason: format!("cannot write piece {index}: {error}"),
+                        reason: reason.clone(),
                     });
-                    return true;
+                    return Some(Outcome::Failed(reason));
                 }
 
                 self.bitfield.set_downloaded(index as usize);
@@ -403,7 +406,7 @@ impl ConnectionManager {
                     self.state
                         .record(&self.bitfield, Status::Completed, Instant::now());
                     let _ = self.progress_tx.send(ProgressEvent::Completed);
-                    return true;
+                    return Some(Outcome::Completed);
                 }
 
                 self.state
@@ -411,7 +414,7 @@ impl ConnectionManager {
                 self.fill_request_slots();
                 self.publish_peers();
 
-                false
+                None
             }
         }
     }

@@ -58,7 +58,7 @@ fn log_lines_match_the_event_log_wording() {
   - `pub async fn run_headless(prepared: PreparedDownload) -> Outcome` — tracing to stdout unless `--log-file`; a task drains `ProgressEvent`s and logs each `log_line()` plus a progress line every 10 pieces; SIGINT (`tokio::signal::ctrl_c`) and SIGTERM (`tokio::signal::unix::signal(SignalKind::terminate())`) send `true` on the shutdown `watch`
   - `main` switches on `run_mode(.., std::io::stdout().is_terminal())`
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 ```rust
 #[test]
@@ -69,9 +69,9 @@ fn only_failure_exits_non_zero() {
 }
 ```
 
-- [ ] **Step 2: Run — expect FAIL.** **Step 3: Implement.** **Step 4: Run `cargo test` — expect PASS.**
+- [x] **Step 2: Run — expect FAIL.** **Step 3: Implement.** **Step 4: Run `cargo test` — expect PASS.**
 - [ ] **Step 5: Manual:** `cargo run -- download <debian> -d /tmp/out --headless` logs to stdout; `kill -TERM <pid>` exits 0 within a second and the state says `stopped`; `cargo run -- download <debian> -d /tmp/out | cat` runs headless automatically.
-- [ ] **Step 6: Commit** `feat: headless mode with graceful SIGINT/SIGTERM shutdown`
+- [x] **Step 6: Commit** `feat: headless mode with graceful SIGINT/SIGTERM shutdown`
 
 ### Task 4.3: Live fields and tracker events
 

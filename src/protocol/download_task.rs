@@ -27,6 +27,13 @@ const HASH_LENGTH: usize = 20;
 
 pub struct DownloadTask;
 
+#[derive(Debug, PartialEq)]
+pub enum Outcome {
+    Completed,
+    Stopped,
+    Failed(String),
+}
+
 #[derive(Debug)]
 pub struct PreparedDownload {
     torrent: TorrentFile,
@@ -167,7 +174,7 @@ impl PreparedDownload {
         self,
         progress_tx: Sender<ProgressEvent>,
         mut shutdown: watch::Receiver<bool>,
-    ) {
+    ) -> Outcome {
         let Self {
             torrent,
             total_length,
@@ -195,7 +202,7 @@ impl PreparedDownload {
         if already_have == pieces.len() {
             recorder.record(&have, Status::Completed, Instant::now());
             let _ = progress_tx.send(ProgressEvent::Completed);
-            return;
+            return Outcome::Completed;
         }
 
         recorder.record(&have, Status::Downloading, Instant::now());
@@ -219,7 +226,7 @@ impl PreparedDownload {
             biased;
             _ = shutdown.wait_for(|&stop| stop) => {
                 recorder.record(&have, Status::Stopped, Instant::now());
-                return;
+                return Outcome::Stopped;
             }
             response = tracker_request.fetch_peer_info() => response,
         };
@@ -247,21 +254,23 @@ impl PreparedDownload {
                     shutdown,
                 )
                 .download()
-                .await;
+                .await
             }
             Ok(TrackerResponse::Failure(reason)) => {
+                let reason = format!("tracker refused the announce: {reason}");
                 recorder.record(&have, Status::Failed, Instant::now());
-                tracing::info!("{:?}", reason);
                 let _ = progress_tx.send(ProgressEvent::Failed {
-                    reason: format!("tracker refused the announce: {reason}"),
+                    reason: reason.clone(),
                 });
+                Outcome::Failed(reason)
             }
             Err(error) => {
+                let reason = format!("could not reach the tracker: {}", error.without_url());
                 recorder.record(&have, Status::Failed, Instant::now());
-                tracing::info!("{:?}", error);
                 let _ = progress_tx.send(ProgressEvent::Failed {
-                    reason: format!("could not reach the tracker: {}", error.without_url()),
+                    reason: reason.clone(),
                 });
+                Outcome::Failed(reason)
             }
         }
     }
