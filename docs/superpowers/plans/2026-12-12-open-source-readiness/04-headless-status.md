@@ -18,7 +18,7 @@
   - `#[derive(Debug, PartialEq)] pub enum RunMode { Tui, Headless, Detach }`; `pub fn run_mode(headless: bool, detach: bool, stdout_is_terminal: bool) -> RunMode`
   - `impl ProgressEvent { pub fn log_line(&self) -> Option<String> }` — the strings `App` pushes to its event log today, moved here; `App` calls it instead of formatting inline
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```rust
 #[test]
@@ -41,8 +41,8 @@ fn log_lines_match_the_event_log_wording() {
 }
 ```
 
-- [ ] **Step 2: Run — expect FAIL.** **Step 3: Implement.** **Step 4: Run `cargo test` — expect PASS.**
-- [ ] **Step 5: Commit** `feat: choose TUI, headless or detached run mode`
+- [x] **Step 2: Run — expect FAIL.** **Step 3: Implement.** **Step 4: Run `cargo test` — expect PASS.**
+- [x] **Step 5: Commit** `feat: choose TUI, headless or detached run mode`
 
 ### Task 4.2: Headless runner, signals and exit codes
 

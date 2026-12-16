@@ -45,6 +45,16 @@ pub struct DownloadArgs {
         help = "Verify existing pieces against the torrent before downloading"
     )]
     pub recheck: bool,
+
+    #[arg(
+        long,
+        conflicts_with = "detach",
+        help = "Run in the foreground without the TUI"
+    )]
+    pub headless: bool,
+
+    #[arg(long, help = "Start a background download")]
+    pub detach: bool,
 }
 
 #[derive(Args)]
@@ -54,6 +64,21 @@ pub struct StatusArgs {
     pub json: bool,
     #[arg(long, value_name = "DIR", help = state_dir_help())]
     pub state_dir: Option<PathBuf>,
+}
+
+#[derive(Debug, PartialEq)]
+pub enum RunMode {
+    Tui,
+    Headless,
+    Detach,
+}
+
+pub fn run_mode(headless: bool, detach: bool, stdout_is_terminal: bool) -> RunMode {
+    match (headless, detach, stdout_is_terminal) {
+        (_, true, _) => RunMode::Detach,
+        (false, false, true) => RunMode::Tui,
+        _ => RunMode::Headless,
+    }
 }
 
 pub fn state_dir_env_var() -> String {
@@ -118,6 +143,22 @@ mod tests {
     use clap::{CommandFactory, Parser};
     use std::ffi::OsString;
     use std::path::PathBuf;
+
+    #[test]
+    fn run_mode_follows_flags_then_terminal() {
+        assert_eq!(run_mode(false, false, true), RunMode::Tui);
+        assert_eq!(run_mode(false, false, false), RunMode::Headless);
+        assert_eq!(run_mode(true, false, true), RunMode::Headless);
+        assert_eq!(run_mode(false, true, true), RunMode::Detach);
+    }
+
+    #[test]
+    fn headless_and_detach_conflict() {
+        assert!(
+            Cli::try_parse_from([APP_NAME, "download", "a.torrent", "--headless", "--detach"])
+                .is_err()
+        );
+    }
 
     #[test]
     fn status_accepts_query_json_and_state_dir() {

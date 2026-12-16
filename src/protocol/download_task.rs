@@ -329,6 +329,8 @@ mod tests {
             state_dir: None,
             log_file: None,
             recheck: false,
+            headless: false,
+            detach: false,
         };
         DownloadTask::prepare(&args, state_dir.path())
     }
