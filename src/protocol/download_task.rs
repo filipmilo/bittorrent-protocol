@@ -7,7 +7,7 @@ use super::{
     connection_manager::{ConnectionManager, Dialer},
     file_serializer::FileSerializer,
     piece_layout::PieceLayout,
-    torrent_file::{Info, TorrentFile},
+    torrent_file::{Info, Layout, TorrentFile},
     tracker::{TrackerRequest, TrackerResponse},
     utils::sha1,
 };
@@ -55,10 +55,12 @@ impl DownloadTask {
     }
 
     fn validated_length(info: &Info) -> Result<u64, String> {
-        let total_length = info
-            .length
-            .filter(|_| info.files.is_none())
-            .ok_or("multi-file torrents are not supported yet")?;
+        let Layout::Single {
+            length: total_length,
+        } = info.layout
+        else {
+            return Err("multi-file torrents are not supported yet".to_string());
+        };
 
         match (
             total_length,

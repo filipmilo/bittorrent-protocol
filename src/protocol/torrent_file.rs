@@ -25,38 +25,228 @@ impl TryFrom<BencodedDictionary> for TorrentFile {
     }
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone, PartialEq)]
+pub struct FileEntry {
+    pub length: u64,
+    pub path: Vec<String>,
+}
+
+#[derive(Debug, Clone)]
+pub enum Layout {
+    Single { length: u64 },
+    Multi { files: Vec<FileEntry> },
+}
+
+#[derive(Debug, Clone)]
 pub struct Info {
     pub name: String,
     pub piece_length: u64,
-    pub length: Option<u64>,
     pub pieces: Vec<u8>,
-    pub files: Option<Vec<BencodeState>>,
+    pub layout: Layout,
+}
+
+impl Info {
+    pub fn total_length(&self) -> u64 {
+        match &self.layout {
+            Layout::Single { length } => *length,
+            Layout::Multi { files } => files.iter().map(|file| file.length).sum(),
+        }
+    }
+
+    pub fn files(&self) -> Vec<FileEntry> {
+        match &self.layout {
+            Layout::Single { length } => vec![FileEntry {
+                length: *length,
+                path: vec![self.name.clone()],
+            }],
+            Layout::Multi { files } => files
+                .iter()
+                .map(|file| FileEntry {
+                    length: file.length,
+                    path: std::iter::once(self.name.clone())
+                        .chain(file.path.iter().cloned())
+                        .collect(),
+                })
+                .collect(),
+        }
+    }
+}
+
+pub fn validate_segment(segment: &str) -> Result<(), String> {
+    let is_unsafe = segment.is_empty()
+        || segment == "."
+        || segment == ".."
+        || segment.contains(['/', '\\', '\0']);
+
+    if is_unsafe {
+        Err(format!("Unsafe path segment {segment:?} in torrent."))
+    } else {
+        Ok(())
+    }
+}
+
+fn required<'a>(
+    dictionary: &'a BencodedDictionary,
+    key: &str,
+    context: &str,
+) -> Result<&'a BencodeState, String> {
+    dictionary
+        .get(key)
+        .ok_or_else(|| format!("Error parsing {context}, missing \"{key}\"."))
+}
+
+fn safe_segment(value: &BencodeState) -> Result<String, String> {
+    let segment = String::from_utf8(value.try_into_string_vec()?)
+        .map_err(|error| format!("Torrent path is not valid UTF-8: {error}"))?;
+
+    validate_segment(&segment)?;
+
+    Ok(segment)
 }
 
 impl TryFrom<BencodedDictionary> for Info {
     type Error = String;
 
     fn try_from(value: BencodedDictionary) -> Result<Self, Self::Error> {
-        if !value.contains_key("name")
-            || !value.contains_key("piece length")
-            || !value.contains_key("pieces")
-        {
-            return Err(String::from("Error parsing Info, not valid."));
-        }
+        let layout = match (value.get("length"), value.get("files")) {
+            (Some(length), None) => Layout::Single {
+                length: length.try_into_int()?,
+            },
+            (None, Some(files)) => Layout::Multi {
+                files: files
+                    .try_into_list()?
+                    .iter()
+                    .map(FileEntry::try_from)
+                    .collect::<Result<Vec<_>, _>>()?,
+            },
+            (Some(_), Some(_)) => {
+                return Err(String::from(
+                    "Error parsing Info, both \"length\" and \"files\" present.",
+                ));
+            }
+            (None, None) => {
+                return Err(String::from(
+                    "Error parsing Info, neither \"length\" nor \"files\" present.",
+                ));
+            }
+        };
 
         Ok(Info {
-            name: value.get("name").unwrap().try_into_string()?,
-            piece_length: value.get("piece length").unwrap().try_into_int()?,
-            pieces: value.get("pieces").unwrap().try_into_string_vec()?,
-            length: match value.get("length") {
-                Some(val) => Some(val.try_into_int()?),
-                None => None,
-            },
-            files: value
-                .get("files")
-                .map(BencodeState::try_into_list)
-                .transpose()?,
+            name: safe_segment(required(&value, "name", "Info")?)?,
+            piece_length: required(&value, "piece length", "Info")?.try_into_int()?,
+            pieces: required(&value, "pieces", "Info")?.try_into_string_vec()?,
+            layout,
         })
+    }
+}
+
+impl TryFrom<&BencodeState> for FileEntry {
+    type Error = String;
+
+    fn try_from(value: &BencodeState) -> Result<Self, Self::Error> {
+        let (entry, _) = value.try_into_dict()?;
+
+        let path = required(&entry, "path", "file entry")?
+            .try_into_list()?
+            .iter()
+            .map(safe_segment)
+            .collect::<Result<Vec<_>, _>>()?;
+
+        if path.is_empty() {
+            return Err(String::from("Error parsing file entry, empty path."));
+        }
+
+        Ok(FileEntry {
+            length: required(&entry, "length", "file entry")?.try_into_int()?,
+            path,
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::protocol::bencode::Bencode;
+
+    const MULTI: &[u8] = b"d5:filesld6:lengthi3e4:pathl1:a5:x.txteed6:lengthi5e4:pathl5:y.binee\
+e4:name4:root12:piece lengthi4e6:pieces40:aaaaaaaaaaaaaaaaaaaabbbbbbbbbbbbbbbbbbbbe";
+
+    fn parse_info(bytes: &[u8]) -> Result<Info, String> {
+        Info::try_from(Bencode::decode_dict(bytes.to_vec())?)
+    }
+
+    #[test]
+    fn multi_file_info_lists_files_under_the_root_name() {
+        let info = parse_info(MULTI).unwrap();
+        assert_eq!(info.total_length(), 8);
+        assert_eq!(
+            info.files(),
+            vec![
+                FileEntry {
+                    length: 3,
+                    path: vec!["root".into(), "a".into(), "x.txt".into()]
+                },
+                FileEntry {
+                    length: 5,
+                    path: vec!["root".into(), "y.bin".into()]
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn single_file_info_is_one_file_named_after_the_torrent() {
+        let info = parse_info(
+            b"d6:lengthi8e4:name3:iso12:piece lengthi4e6:pieces40:aaaaaaaaaaaaaaaaaaaabbbbbbbbbbbbbbbbbbbbe",
+        )
+        .unwrap();
+        assert_eq!(
+            info.files(),
+            vec![FileEntry {
+                length: 8,
+                path: vec!["iso".into()]
+            }]
+        );
+    }
+
+    #[test]
+    fn unsafe_segments_are_rejected() {
+        ["", ".", "..", "a/b", "a\\b", "a\0b", "/etc"]
+            .iter()
+            .for_each(|bad| assert!(validate_segment(bad).is_err(), "{bad:?} accepted"));
+        assert!(validate_segment("Season 1").is_ok());
+    }
+
+    #[test]
+    fn a_torrent_with_a_dotdot_path_is_rejected_naming_the_entry() {
+        let evil = b"d5:filesld6:lengthi1e4:pathl2:..6:passwdeee4:name4:root12:piece lengthi4e6:pieces20:aaaaaaaaaaaaaaaaaaaae";
+        assert!(parse_info(evil).unwrap_err().contains(".."));
+    }
+
+    #[test]
+    fn non_ascii_names_are_decoded_as_utf8() {
+        let info = parse_info(
+            "d6:lengthi1e4:name5:\u{e9}t\u{e9}12:piece lengthi4e6:pieces20:aaaaaaaaaaaaaaaaaaaae"
+                .as_bytes(),
+        )
+        .unwrap();
+        assert_eq!(info.name, "\u{e9}t\u{e9}");
+    }
+
+    #[test]
+    fn a_torrent_with_neither_length_nor_files_is_rejected() {
+        assert!(
+            parse_info(b"d4:name1:a12:piece lengthi4e6:pieces20:aaaaaaaaaaaaaaaaaaaae").is_err()
+        );
+    }
+
+    #[test]
+    fn a_torrent_with_both_length_and_files_is_rejected() {
+        assert!(
+            parse_info(
+                b"d5:filesle6:lengthi1e4:name1:a12:piece lengthi4e6:pieces20:aaaaaaaaaaaaaaaaaaaae"
+            )
+            .is_err()
+        );
     }
 }
