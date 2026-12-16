@@ -1,4 +1,4 @@
-# Part 7 — Releases with release-please (spec Phase 6; needs the name) — Implementation Plan
+# Part 7 — Releases with release-please (spec Phase 6; tessera) — Implementation Plan
 
 > **For agentic workers:** Read `00-overview.md` first: it holds the execution procedure, the Global Constraints and
 > the Review Focus, which apply to every task here. Then read the spec section named below. REQUIRED SUB-SKILL:
@@ -56,8 +56,7 @@ Run after the last task, from a clean build. Every check must pass before shippi
 2. `cargo test` exits 0 with no failed or ignored-by-accident tests (only `rehash_downloaded_torrent` is `#[ignore]`d).
 3. `cargo clippy --all-targets` reports no warnings in files this PR touched (`git diff --name-only origin/main`).
 4. `cargo build --release` exits 0.
-5. `cargo run --release -- --help` shows the new name; `grep -rn "bittorent" --include=*.rs --include=*.toml --include=*.md .`
-   finds nothing outside `CHANGELOG.md`/git history.
+5. Confirm the binary, README, help, TUI and environment variable all use the chosen name.
 6. `cargo clippy --all-targets -- -D warnings` exits 0 (the whole crate, not just touched files).
 7. CI is green on this PR.
 8. After merge: a release-please PR appears on `main` with a version bump in `Cargo.toml` and a `CHANGELOG.md`.
