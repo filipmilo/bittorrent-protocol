@@ -175,7 +175,7 @@ mod tests {
     #[test]
     fn recheck_keeps_only_pieces_whose_hash_matches() {
         let dir = tempfile::tempdir().unwrap();
-        let hashes = [b"abcd", b"zzzz"].map(|piece| sha1(&piece.to_vec()).1);
+        let hashes = [b"abcd", b"zzzz"].map(|piece| sha1(piece).1);
         let info = Info {
             name: "payload".into(),
             piece_length: 4,

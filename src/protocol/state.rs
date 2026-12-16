@@ -1,10 +1,13 @@
 use std::fs::{self, File, OpenOptions, TryLockError};
 use std::io::{self, ErrorKind, Write};
 use std::path::{Path, PathBuf};
-use std::time::SystemTime;
+use std::time::{Duration, Instant, SystemTime};
 
 use serde::{Deserialize, Serialize};
 
+use super::bitfield::Bitfield;
+
+pub const STATE_WRITE_INTERVAL: Duration = Duration::from_secs(5);
 pub const STATE_VERSION: u32 = 1;
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq)]
@@ -30,11 +33,13 @@ pub struct TorrentState {
     pub updated_at: String,
 }
 
+#[derive(Debug)]
 pub struct StatePaths {
     pub json: PathBuf,
     pub tmp: PathBuf,
     pub torrent: PathBuf,
     pub lock: PathBuf,
+    #[expect(dead_code)]
     pub sock: PathBuf,
 }
 
@@ -93,9 +98,73 @@ pub fn now_rfc3339() -> String {
     humantime::format_rfc3339_seconds(SystemTime::now()).to_string()
 }
 
+#[derive(Debug)]
+pub struct StateRecorder {
+    state: TorrentState,
+    paths: StatePaths,
+    interval: Duration,
+    last_write: Option<Instant>,
+}
+
+impl StateRecorder {
+    pub fn new(state: TorrentState, paths: StatePaths, interval: Duration) -> Self {
+        Self {
+            state,
+            paths,
+            interval,
+            last_write: None,
+        }
+    }
+
+    pub fn next_write(&self) -> Instant {
+        self.last_write
+            .map_or_else(Instant::now, |last| last + self.interval)
+    }
+
+    pub fn record(&mut self, have: &Bitfield, status: Status, now: Instant) {
+        if status == Status::Downloading
+            && self
+                .last_write
+                .is_some_and(|last| now.duration_since(last) < self.interval)
+        {
+            return;
+        }
+
+        self.last_write = Some(now);
+        self.state.have = have.to_hex();
+        self.state.status = status;
+        self.state.updated_at = now_rfc3339();
+        if let Err(error) = save_atomic(&self.state, &self.paths) {
+            tracing::warn!(%error, path = %self.paths.json.display(), "Cannot save torrent progress");
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn recorder_throttles_downloading_writes_but_never_terminal_ones() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("ab01.json");
+        let mut recorder = StateRecorder::new(
+            sample(),
+            StatePaths::new(dir.path(), "ab01"),
+            Duration::from_secs(5),
+        );
+        let start = Instant::now();
+        let mut have = Bitfield::new(12);
+        recorder.record(&have, Status::Downloading, start);
+        fs::remove_file(&path).unwrap();
+        have.set_downloaded(0);
+        recorder.record(&have, Status::Downloading, start + Duration::from_secs(1));
+        assert!(!path.exists());
+        recorder.record(&have, Status::Stopped, start + Duration::from_secs(2));
+        let state = load(&path).unwrap().unwrap();
+        assert_eq!(state.status, Status::Stopped);
+        assert_eq!(state.have, "8000");
+    }
 
     fn sample() -> TorrentState {
         TorrentState {

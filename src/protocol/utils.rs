@@ -1,6 +1,6 @@
 use sha1::{Digest, Sha1};
 
-pub fn sha1(candidate: &Vec<u8>) -> (Vec<u8>, String) {
+pub fn sha1(candidate: &[u8]) -> (Vec<u8>, String) {
     let mut hasher = Sha1::new();
 
     hasher.update(candidate);
@@ -8,7 +8,7 @@ pub fn sha1(candidate: &Vec<u8>) -> (Vec<u8>, String) {
     let result = hasher.finalize();
 
     (
-        result.iter().map(|val| val.clone()).collect::<Vec<u8>>(),
+        result.to_vec(),
         result
             .iter()
             .map(|&byte| format!("%{:02x}", byte))

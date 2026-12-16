@@ -1,7 +1,7 @@
 use std::collections::{HashMap, HashSet};
 use std::time::{Duration, Instant};
 
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, watch};
 
 use crate::{protocol::piece_selection::PieceSelection, tui::ProgressEvent};
 
@@ -13,6 +13,7 @@ use super::{
     },
     peer_roster::{Lifecycle, Roster},
     piece_layout::PieceLayout,
+    state::{StateRecorder, Status},
     storage::Storage,
     tracker::{Peer, TrackerRequest, TrackerResponse},
     utils::sha1,
@@ -77,10 +78,19 @@ pub enum ManagerMessage {
     ChokeState(String, bool),
 }
 
+pub(super) struct Swarm<'a> {
+    pub dialer: Dialer,
+    pub peers: &'a [Peer],
+    pub tracker_interval: u64,
+    pub tracker_request: TrackerRequest,
+}
+
 #[derive(Debug)]
 pub struct ConnectionManager {
     piece_hashes: Vec<String>,
     bitfield: Bitfield,
+    state: StateRecorder,
+    shutdown: watch::Receiver<bool>,
 
     connections: HashMap<String, ConnectionHandle>,
     roster: Roster,
@@ -102,14 +112,20 @@ pub struct ConnectionManager {
 
 impl ConnectionManager {
     pub(super) fn new(
-        dialer: Dialer,
-        peers: &[Peer],
+        swarm: Swarm<'_>,
         piece_hashes: Vec<String>,
-        tracker_interval: u64,
-        tracker_request: TrackerRequest,
         storage: Storage,
-        progress_tx: std::sync::mpsc::Sender<crate::tui::ProgressEvent>,
+        progress_tx: std::sync::mpsc::Sender<ProgressEvent>,
+        have: Bitfield,
+        state: StateRecorder,
+        shutdown: watch::Receiver<bool>,
     ) -> Self {
+        let Swarm {
+            dialer,
+            peers,
+            tracker_interval,
+            tracker_request,
+        } = swarm;
         let (tx, rx) = mpsc::channel::<ManagerMessage>(100);
         let (announce_tx, announce_rx) = mpsc::channel::<()>(1);
 
@@ -124,7 +140,7 @@ impl ConnectionManager {
             tx.clone(),
         ));
 
-        let piece_num = piece_hashes.len();
+        let piece_availability = PieceSelection::with_downloaded(piece_hashes.len(), have.count());
 
         ConnectionManager {
             rx,
@@ -134,10 +150,12 @@ impl ConnectionManager {
             piece_hashes,
             storage,
             progress_tx,
-            bitfield: Bitfield::new(piece_num),
+            bitfield: have,
+            state,
+            shutdown,
             roster: Roster::from(peers),
             connections: HashMap::new(),
-            piece_availability: PieceSelection::from(piece_num),
+            piece_availability,
             requested_pieces: HashSet::new(),
             piece_owners: HashMap::new(),
             end_game: false,
@@ -212,13 +230,24 @@ impl ConnectionManager {
     pub async fn download(&mut self) {
         self.publish_peers();
 
-        while let Some(msg) = self.rx.recv().await {
-            if self.handle_message(msg) {
-                break;
+        loop {
+            tokio::select! {
+                biased;
+                _ = async { let _ = self.shutdown.wait_for(|&stop| stop).await; } => break,
+                _ = tokio::time::sleep_until(self.state.next_write().into()) => {
+                    self.state.record(&self.bitfield, Status::Downloading, Instant::now());
+                }
+                message = self.rx.recv() => {
+                    let Some(message) = message else { break };
+                    if self.handle_message(message) {
+                        return;
+                    }
+                    self.request_peers_if_short();
+                }
             }
-
-            self.request_peers_if_short();
         }
+        self.state
+            .record(&self.bitfield, Status::Stopped, Instant::now());
     }
 
     fn handle_message(&mut self, message: ManagerMessage) -> bool {
@@ -356,6 +385,8 @@ impl ConnectionManager {
                 }
 
                 if let Err(error) = self.storage.write_piece(index, &piece) {
+                    self.state
+                        .record(&self.bitfield, Status::Failed, Instant::now());
                     let _ = self.progress_tx.send(ProgressEvent::Failed {
                         reason: format!("cannot write piece {index}: {error}"),
                     });
@@ -369,10 +400,14 @@ impl ConnectionManager {
                 let _ = self.progress_tx.send(ProgressEvent::PieceDownloaded);
 
                 if self.bitfield.is_completed() {
+                    self.state
+                        .record(&self.bitfield, Status::Completed, Instant::now());
                     let _ = self.progress_tx.send(ProgressEvent::Completed);
                     return true;
                 }
 
+                self.state
+                    .record(&self.bitfield, Status::Downloading, Instant::now());
                 self.fill_request_slots();
                 self.publish_peers();
 

@@ -231,7 +231,7 @@ fn the_lock_is_released_when_dropped() {
 
 The manager's loop becomes a `tokio::select!` over `rx.recv()` and `shutdown.changed()`.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```rust
 #[test]
@@ -265,10 +265,10 @@ fn selection_seeded_with_downloads_counts_them() {
 
 (Derive `PartialEq, Debug` on `PieceSelection` if not already.)
 
-- [ ] **Step 2: Run `cargo test` — expect FAIL.**
-- [ ] **Step 3: Implement the wiring.** `missing_pieces`/selection already skip pieces set in `self.bitfield`, so seeding it is enough for selection. Record on every verified piece, on completion (`Completed`), and on shutdown (`Stopped`).
-- [ ] **Step 4: Run `cargo test` — expect PASS. Manual: start the Debian torrent, `Esc` at ~30 %, inspect `<state-dir>/<hash>.json` (`status: stopped`), rerun the same command, progress resumes at ~30 %. Repeat but `kill -9` mid-download: resume loses at most 5 s. Truncate the ISO with `truncate -s 100M`, rerun: a recheck runs. When complete, `sha256sum` matches the official checksum.**
-- [ ] **Step 5: Commit** `feat: resume downloads from the state file`
+- [x] **Step 2: Run `cargo test` — expect FAIL.**
+- [x] **Step 3: Implement the wiring.** `missing_pieces`/selection already skip pieces set in `self.bitfield`, so seeding it is enough for selection. Record on every verified piece, on completion (`Completed`), and on shutdown (`Stopped`).
+- [x] **Step 4: Run `cargo test` — expect PASS. Manual: start the Debian torrent, `Esc` at ~30 %, inspect `<state-dir>/<hash>.json` (`status: stopped`), rerun the same command, progress resumes at ~30 %. Repeat but `kill -9` mid-download: resume loses at most 5 s. Truncate the ISO with `truncate -s 100M`, rerun: a recheck runs. When complete, `sha256sum` matches the official checksum.**
+- [x] **Step 5: Commit** `feat: resume downloads from the state file`
 
 ## Verification
 
@@ -294,12 +294,12 @@ Run after the last task, from a clean build. Every check must pass before shippi
 
 ## Definition of Done
 
-- [ ] Tasks 3.1–3.5 are complete, each its own commit.
-- [ ] Every Verification check passed; output in the PR body.
-- [ ] The state file matches the spec's version-1 shape exactly (paste one into the PR body).
-- [ ] Review Focus #3 and #4 are covered by `a_second_lock_on_the_same_torrent_is_refused` and
+- [x] Tasks 3.1–3.5 are complete, each its own commit.
+- [x] Every Verification check passed; output in the PR body.
+- [x] The state file matches the spec's version-1 shape exactly (paste one into the PR body).
+- [x] Review Focus #3 and #4 are covered by `a_second_lock_on_the_same_torrent_is_refused` and
       `a_corrupt_state_file_forces_a_recheck` / `a_foreign_version_or_piece_count_forces_a_recheck`.
-- [ ] A `kill -9` loses at most 5 seconds of progress (step 5 evidence).
+- [x] A `kill -9` loses at most 5 seconds of progress (step 5 evidence).
 
 ## Ship
 
