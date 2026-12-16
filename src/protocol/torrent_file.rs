@@ -187,14 +187,15 @@ impl TryFrom<&BencodeState> for FileEntry {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::protocol::bencode::Bencode;
 
-    const MULTI: &[u8] = b"d5:filesld6:lengthi3e4:pathl1:a5:x.txteed6:lengthi5e4:pathl5:y.binee\
+    pub(crate) const MULTI: &[u8] =
+        b"d5:filesld6:lengthi3e4:pathl1:a5:x.txteed6:lengthi5e4:pathl5:y.binee\
 e4:name4:root12:piece lengthi4e6:pieces40:aaaaaaaaaaaaaaaaaaaabbbbbbbbbbbbbbbbbbbbe";
 
-    fn parse_info(bytes: &[u8]) -> Result<Info, String> {
+    pub(crate) fn parse_info(bytes: &[u8]) -> Result<Info, String> {
         Info::try_from(Bencode::decode_dict(bytes.to_vec())?)
     }
 

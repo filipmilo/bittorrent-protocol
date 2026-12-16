@@ -1,4 +1,107 @@
+use std::fs::{self, File, OpenOptions};
+use std::io;
 use std::ops::Range;
+use std::os::unix::fs::FileExt;
+use std::path::{Path, PathBuf};
+
+use super::piece_layout::PieceLayout;
+use super::torrent_file::Info;
+
+pub struct Storage {
+    files: Vec<File>,
+    lengths: Vec<u64>,
+    layout: PieceLayout,
+}
+
+impl Storage {
+    pub fn create(dest: &Path, info: &Info) -> io::Result<Self> {
+        let entries = info.files();
+
+        let files = entries
+            .iter()
+            .map(|entry| {
+                let path = entry_path(dest, &entry.path);
+                if let Some(parent) = path.parent() {
+                    fs::create_dir_all(parent)?;
+                }
+                let file = OpenOptions::new()
+                    .read(true)
+                    .write(true)
+                    .create(true)
+                    .truncate(false)
+                    .open(path)?;
+                file.set_len(entry.length)?;
+                Ok(file)
+            })
+            .collect::<io::Result<Vec<_>>>()?;
+
+        Ok(Self {
+            files,
+            lengths: entries.iter().map(|entry| entry.length).collect(),
+            layout: PieceLayout::new(info.piece_length, info.total_length()),
+        })
+    }
+
+    pub fn write_piece(&mut self, index: u32, piece: &[u8]) -> io::Result<()> {
+        self.require_piece_of_size(index, piece.len())?;
+
+        self.piece_spans(index).iter().try_for_each(|span| {
+            self.files[span.file].write_all_at(&piece[span.range.clone()], span.file_offset)
+        })
+    }
+
+    pub fn read_piece(&mut self, index: u32) -> io::Result<Vec<u8>> {
+        let size = self.layout.piece_size(index);
+        self.require_piece_of_size(index, size)?;
+
+        let mut piece = vec![0u8; size];
+        self.piece_spans(index).iter().try_for_each(|span| {
+            self.files[span.file].read_exact_at(&mut piece[span.range.clone()], span.file_offset)
+        })?;
+        Ok(piece)
+    }
+
+    pub fn root(dest: &Path, info: &Info) -> PathBuf {
+        dest.join(&info.name)
+    }
+
+    pub fn files_match(dest: &Path, info: &Info) -> bool {
+        info.files().iter().all(|entry| {
+            fs::metadata(entry_path(dest, &entry.path))
+                .is_ok_and(|metadata| metadata.len() == entry.length)
+        })
+    }
+
+    fn piece_spans(&self, index: u32) -> Vec<Span> {
+        spans(
+            &self.lengths,
+            self.layout.offset(index),
+            self.layout.piece_size(index),
+        )
+    }
+
+    fn require_piece_of_size(&self, index: u32, len: usize) -> io::Result<()> {
+        let in_range = (index as usize) < self.layout.piece_count();
+
+        (in_range && len == self.layout.piece_size(index))
+            .then_some(())
+            .ok_or_else(|| {
+                io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    format!(
+                        "piece {index} of {len} bytes does not fit the torrent layout ({} pieces)",
+                        self.layout.piece_count()
+                    ),
+                )
+            })
+    }
+}
+
+fn entry_path(dest: &Path, segments: &[String]) -> PathBuf {
+    segments
+        .iter()
+        .fold(dest.to_path_buf(), |path, segment| path.join(segment))
+}
 
 #[derive(Debug, PartialEq)]
 pub struct Span {
@@ -35,6 +138,15 @@ pub fn spans(file_lengths: &[u64], offset: u64, len: usize) -> Vec<Span> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::protocol::torrent_file::tests::{MULTI, parse_info};
+
+    fn multi_info() -> Info {
+        parse_info(MULTI).unwrap()
+    }
+
+    fn contents(dir: &tempfile::TempDir, relative: &str) -> Vec<u8> {
+        fs::read(dir.path().join(relative)).unwrap()
+    }
 
     #[test]
     fn a_piece_inside_one_file_is_one_span() {
@@ -105,5 +217,130 @@ mod tests {
             .map(|s| s.range.len())
             .sum();
         assert_eq!(covered, 15);
+    }
+
+    #[test]
+    fn a_piece_starting_at_a_boundary_belongs_wholly_to_the_next_file() {
+        assert_eq!(
+            spans(&[10, 10], 10, 4),
+            vec![Span {
+                file: 1,
+                file_offset: 0,
+                range: 0..4
+            }]
+        );
+    }
+
+    #[test]
+    fn a_piece_past_the_last_byte_has_no_spans() {
+        assert_eq!(spans(&[4], 9, 2), vec![]);
+    }
+
+    #[test]
+    fn create_lays_out_every_file_at_full_length() {
+        let dir = tempfile::tempdir().unwrap();
+        Storage::create(dir.path(), &multi_info()).unwrap();
+
+        assert_eq!(contents(&dir, "root/a/x.txt").len(), 3);
+        assert_eq!(contents(&dir, "root/y.bin").len(), 5);
+    }
+
+    #[test]
+    fn a_piece_written_across_files_reads_back_identically() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut storage = Storage::create(dir.path(), &multi_info()).unwrap();
+        storage.write_piece(0, b"abcd").unwrap();
+        storage.write_piece(1, b"efgh").unwrap();
+
+        assert_eq!(contents(&dir, "root/a/x.txt"), b"abc");
+        assert_eq!(contents(&dir, "root/y.bin"), b"defgh");
+        assert_eq!(storage.read_piece(0).unwrap(), b"abcd");
+        assert_eq!(storage.read_piece(1).unwrap(), b"efgh");
+    }
+
+    #[test]
+    fn reopening_does_not_truncate_existing_data() {
+        let dir = tempfile::tempdir().unwrap();
+        Storage::create(dir.path(), &multi_info())
+            .unwrap()
+            .write_piece(0, b"abcd")
+            .unwrap();
+
+        let mut reopened = Storage::create(dir.path(), &multi_info()).unwrap();
+
+        assert_eq!(reopened.read_piece(0).unwrap(), b"abcd");
+    }
+
+    #[test]
+    fn files_match_detects_a_truncated_file() {
+        let dir = tempfile::tempdir().unwrap();
+        Storage::create(dir.path(), &multi_info()).unwrap();
+        assert!(Storage::files_match(dir.path(), &multi_info()));
+
+        OpenOptions::new()
+            .write(true)
+            .open(dir.path().join("root/y.bin"))
+            .unwrap()
+            .set_len(1)
+            .unwrap();
+
+        assert!(!Storage::files_match(dir.path(), &multi_info()));
+    }
+
+    #[test]
+    fn files_match_is_false_when_nothing_exists() {
+        let dir = tempfile::tempdir().unwrap();
+
+        assert!(!Storage::files_match(dir.path(), &multi_info()));
+    }
+
+    #[test]
+    fn root_is_the_torrent_name_under_the_destination() {
+        assert_eq!(
+            Storage::root(Path::new("/downloads"), &multi_info()),
+            Path::new("/downloads/root")
+        );
+    }
+
+    #[test]
+    fn a_zero_length_file_is_created_empty() {
+        let info = parse_info(
+            b"d5:filesld6:lengthi3e4:pathl1:aeed6:lengthi0e4:pathl5:emptyeed6:lengthi5e4:pathl1:beee4:name4:root12:piece lengthi4e6:pieces40:aaaaaaaaaaaaaaaaaaaabbbbbbbbbbbbbbbbbbbbe",
+        )
+        .unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let mut storage = Storage::create(dir.path(), &info).unwrap();
+        storage.write_piece(0, b"abcd").unwrap();
+        storage.write_piece(1, b"efgh").unwrap();
+
+        assert!(contents(&dir, "root/empty").is_empty());
+        assert_eq!(contents(&dir, "root/a"), b"abc");
+        assert_eq!(contents(&dir, "root/b"), b"defgh");
+        assert!(Storage::files_match(dir.path(), &info));
+    }
+
+    #[test]
+    fn writing_a_piece_of_the_wrong_size_is_an_error() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut storage = Storage::create(dir.path(), &multi_info()).unwrap();
+
+        let error = storage.write_piece(0, b"abc").unwrap_err();
+
+        assert_eq!(error.kind(), io::ErrorKind::InvalidInput);
+    }
+
+    #[test]
+    fn a_piece_index_beyond_the_torrent_is_an_error() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut storage = Storage::create(dir.path(), &multi_info()).unwrap();
+
+        assert_eq!(
+            storage.write_piece(2, b"").unwrap_err().kind(),
+            io::ErrorKind::InvalidInput
+        );
+        assert_eq!(
+            storage.read_piece(2).unwrap_err().kind(),
+            io::ErrorKind::InvalidInput
+        );
     }
 }
