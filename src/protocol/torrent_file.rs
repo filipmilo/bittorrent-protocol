@@ -1,5 +1,7 @@
 use super::bencode::{BencodeState, BencodedDictionary};
 
+const PIECE_HASH_LENGTH: usize = 20;
+
 #[derive(Debug)]
 pub struct TorrentFile {
     pub announce: String,
@@ -131,10 +133,31 @@ impl TryFrom<BencodedDictionary> for Info {
             }
         };
 
+        if let Layout::Multi { files } = &layout {
+            files
+                .iter()
+                .try_fold(0u64, |total, file| total.checked_add(file.length))
+                .ok_or_else(|| String::from("Error parsing Info, file lengths overflow."))?;
+        }
+
+        let piece_length = required(&value, "piece length", "Info")?.try_into_int()?;
+
+        if piece_length == 0 {
+            return Err(String::from("Error parsing Info, piece length is zero."));
+        }
+
+        let pieces = required(&value, "pieces", "Info")?.try_into_string_vec()?;
+
+        if pieces.len() % PIECE_HASH_LENGTH != 0 {
+            return Err(String::from(
+                "Error parsing Info, pieces is not a whole number of hashes.",
+            ));
+        }
+
         Ok(Info {
             name: safe_segment(required(&value, "name", "Info")?)?,
-            piece_length: required(&value, "piece length", "Info")?.try_into_int()?,
-            pieces: required(&value, "pieces", "Info")?.try_into_string_vec()?,
+            piece_length,
+            pieces,
             layout,
         })
     }
@@ -248,5 +271,39 @@ e4:name4:root12:piece lengthi4e6:pieces40:aaaaaaaaaaaaaaaaaaaabbbbbbbbbbbbbbbbbb
             )
             .is_err()
         );
+    }
+
+    #[test]
+    fn a_torrent_whose_file_lengths_overflow_is_rejected() {
+        let overflowing = b"d5:filesld6:lengthi18446744073709551615e4:pathl1:aeed6:lengthi1e4:pathl1:beee4:name4:root12:piece lengthi4e6:pieces20:aaaaaaaaaaaaaaaaaaaae";
+        assert!(parse_info(overflowing).is_err());
+    }
+
+    #[test]
+    fn a_torrent_with_zero_piece_length_is_rejected() {
+        assert!(
+            parse_info(b"d6:lengthi8e4:name1:a12:piece lengthi0e6:pieces20:aaaaaaaaaaaaaaaaaaaae")
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn a_torrent_whose_pieces_are_not_whole_hashes_is_rejected() {
+        assert!(
+            parse_info(b"d6:lengthi8e4:name1:a12:piece lengthi4e6:pieces19:aaaaaaaaaaaaaaaaaaae")
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn a_path_segment_containing_a_slash_is_rejected() {
+        let nested = b"d5:filesld6:lengthi1e4:pathl3:a/beee4:name4:root12:piece lengthi4e6:pieces20:aaaaaaaaaaaaaaaaaaaae";
+        assert!(parse_info(nested).is_err());
+    }
+
+    #[test]
+    fn a_file_entry_with_an_empty_path_is_rejected() {
+        let pathless = b"d5:filesld6:lengthi1e4:pathleee4:name4:root12:piece lengthi4e6:pieces20:aaaaaaaaaaaaaaaaaaaae";
+        assert!(parse_info(pathless).is_err());
     }
 }
