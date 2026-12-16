@@ -25,7 +25,11 @@ mod tui;
 
 #[tokio::main]
 async fn main() -> ExitCode {
-    let result = match Cli::parse().command {
+    run(Cli::parse()).await
+}
+
+async fn run(cli: Cli) -> ExitCode {
+    let result = match cli.command {
         Command::Download(args) => download(args).await,
         Command::Status(args) => show_status(args),
         Command::Attach(args) => attach::run(args).await,
@@ -72,8 +76,9 @@ async fn download(args: DownloadArgs) -> Result<ExitCode, String> {
         RunMode::Headless => args.log_file.clone(),
         RunMode::Detach => return start_detached(&args, &state_dir),
     };
+    let locked = DownloadTask::lock(&args.torrent, &state_dir)?;
     let _log_guard = init_logging(log_path.as_deref())?;
-    let prepared = DownloadTask::prepare(&args, &state_dir).inspect_err(|message| {
+    let prepared = locked.prepare(&args).inspect_err(|message| {
         if log_path.is_some() {
             tracing::error!("{message}");
         }
@@ -85,7 +90,7 @@ async fn download(args: DownloadArgs) -> Result<ExitCode, String> {
     let prepared = prepared.serve(hub).await?;
     if mode == RunMode::Headless {
         return Ok(headless::exit_code(
-            &headless::run_headless(prepared, event_tx, progress).await,
+            &headless::run_headless(prepared, event_tx, progress).await?,
         ));
     }
 

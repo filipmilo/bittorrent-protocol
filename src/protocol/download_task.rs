@@ -28,6 +28,15 @@ const HASH_LENGTH: usize = 20;
 
 pub struct DownloadTask;
 
+pub struct LockedDownload {
+    bytes: Vec<u8>,
+    torrent: TorrentFile,
+    total_length: u64,
+    info_hash: String,
+    paths: StatePaths,
+    lock: File,
+}
+
 #[derive(Debug, PartialEq)]
 pub enum Outcome {
     Completed,
@@ -59,18 +68,38 @@ struct DownloadSession {
 }
 
 impl DownloadTask {
-    pub fn prepare(args: &DownloadArgs, state_dir: &Path) -> Result<PreparedDownload, String> {
-        let dest = &args.dest;
-        let (bytes, torrent, total_length) = Self::read_torrent(&args.torrent)?;
+    pub fn lock(torrent_path: &Path, state_dir: &Path) -> Result<LockedDownload, String> {
+        let (bytes, torrent, total_length) = Self::read_torrent(torrent_path)?;
         let info_hash = hex(&sha1(&torrent.info_raw).0);
         let paths = StatePaths::new(state_dir, &info_hash);
         let lock = acquire_lock(&paths.lock)?;
+        Ok(LockedDownload {
+            bytes,
+            torrent,
+            total_length,
+            info_hash,
+            paths,
+            lock,
+        })
+    }
+}
 
-        Self::ensure_directory(dest)?;
+impl LockedDownload {
+    pub fn prepare(self, args: &DownloadArgs) -> Result<PreparedDownload, String> {
+        let Self {
+            bytes,
+            torrent,
+            total_length,
+            info_hash,
+            paths,
+            lock,
+        } = self;
+        let dest = &args.dest;
+        DownloadTask::ensure_directory(dest)?;
         let destination = fs::canonicalize(dest)
             .map_err(|error| format!("cannot resolve destination {}: {error}", dest.display()))?;
         let output_path = Storage::root(dest, &torrent.info);
-        let pieces = Self::piece_hashes(&torrent.info);
+        let pieces = DownloadTask::piece_hashes(&torrent.info);
         let piece_count = pieces.len();
         let resume = plan_resume(
             load(&paths.json),
@@ -135,7 +164,9 @@ impl DownloadTask {
             lock,
         })
     }
+}
 
+impl DownloadTask {
     pub fn describe(path: &Path) -> Result<(String, String), String> {
         let (_, torrent, _) = Self::read_torrent(path)?;
         let info_hash = hex(&sha1(&torrent.info_raw).0);
@@ -208,6 +239,16 @@ impl PreparedDownload {
 }
 
 impl RunningDownload {
+    pub fn publish_startup(&mut self) -> Result<(), String> {
+        let session = &mut self.prepared.session;
+        let status = if session.have.count() == session.pieces.len() {
+            Status::Completed
+        } else {
+            Status::Downloading
+        };
+        session.recorder.record_startup(&session.have, status)
+    }
+
     pub async fn run(
         self,
         progress_tx: UnboundedSender<ProgressEvent>,
@@ -421,7 +462,7 @@ mod tests {
             headless: false,
             detach: false,
         };
-        DownloadTask::prepare(&args, state_dir.path())
+        DownloadTask::lock(torrent, state_dir.path())?.prepare(&args)
     }
 
     fn prepare(torrent: TorrentBytes) -> (tempfile::TempDir, Result<PreparedDownload, String>) {

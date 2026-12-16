@@ -9,6 +9,7 @@ use tokio::sync::{
     watch,
 };
 
+use crate::detach::{acknowledge_start, startup_ack_requested};
 use crate::protocol::download_task::{Outcome, RunningDownload};
 use crate::tui::ProgressEvent;
 
@@ -20,21 +21,25 @@ pub fn exit_code(outcome: &Outcome) -> ExitCode {
 }
 
 pub async fn run_headless(
-    prepared: RunningDownload,
+    mut prepared: RunningDownload,
     progress_tx: UnboundedSender<ProgressEvent>,
     progress_rx: UnboundedReceiver<ProgressEvent>,
-) -> Outcome {
-    let outcome = match signal(SignalKind::terminate()) {
-        Ok(terminate) => run_until_signal(prepared, terminate, progress_tx, progress_rx).await,
-        Err(error) => Outcome::Failed(format!("cannot listen for SIGTERM: {error}")),
-    };
+) -> Result<Outcome, String> {
+    let terminate = signal(SignalKind::terminate())
+        .map_err(|error| format!("cannot listen for SIGTERM: {error}"))?;
+    if startup_ack_requested() {
+        prepared.publish_startup()?;
+        acknowledge_start()?;
+    }
+
+    let outcome = run_until_signal(prepared, terminate, progress_tx, progress_rx).await;
 
     match &outcome {
         Outcome::Completed => tracing::info!("Download completed"),
         Outcome::Stopped => tracing::info!("Download stopped"),
         Outcome::Failed(reason) => tracing::error!("{reason}"),
     }
-    outcome
+    Ok(outcome)
 }
 
 async fn run_until_signal(
