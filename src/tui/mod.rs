@@ -1,9 +1,11 @@
+use serde::{Deserialize, Serialize};
+
 pub mod app;
 pub mod event_log;
 pub mod stats;
 pub mod summary;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum PeerPhase {
     Downloading,
     Idle,
@@ -42,7 +44,7 @@ impl PeerPhase {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PeerRow {
     pub ip: String,
     pub phase: PeerPhase,
@@ -50,7 +52,7 @@ pub struct PeerRow {
     pub in_flight: Option<u32>,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum ProgressEvent {
     Started {
         already_have: usize,

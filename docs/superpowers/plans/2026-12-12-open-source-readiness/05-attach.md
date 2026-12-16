@@ -18,7 +18,7 @@
   - `#[derive(Serialize, Deserialize)]` on `ProgressEvent`, `PeerRow`, `PeerPhase` (keep existing derives; add `Clone` to `ProgressEvent`)
   - `pub fn encode_line(event: &ProgressEvent) -> String` (JSON + `\n`); `pub fn decode_line(line: &str) -> Result<ProgressEvent, String>`
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 ```rust
 #[test]
@@ -38,8 +38,8 @@ fn every_event_kind_round_trips() {
 }
 ```
 
-- [ ] **Step 2–4:** run (FAIL) → implement → run (PASS).
-- [ ] **Step 5: Commit** `feat: serialise progress events as JSON lines`
+- [x] **Step 2–4:** run (FAIL) → implement → run (PASS).
+- [x] **Step 5: Commit** `feat: serialise progress events as JSON lines`
 
 ### Task 5.2: Event hub with snapshot
 
