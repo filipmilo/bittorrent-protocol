@@ -4,7 +4,7 @@ use std::sync::mpsc::Sender;
 
 use super::{
     bencode::Bencode,
-    connection_manager::ConnectionManager,
+    connection_manager::{ConnectionManager, Dialer},
     file_serializer::FileSerializer,
     piece_layout::PieceLayout,
     torrent_file::{Info, TorrentFile},
@@ -68,15 +68,18 @@ impl DownloadTask {
             (0, _, _) => Err("the torrent has no content".to_string()),
             (_, 0, _) => Err("the torrent has a zero piece length".to_string()),
             (_, _, false) => Err(format!("unsafe file name {:?}", info.name)),
-            _ if info.pieces.len() != Self::expected_hash_bytes(info, total_length) => {
+            _ if !Self::has_matching_piece_hashes(info, total_length) => {
                 Err("the piece hashes do not match the torrent length".to_string())
             }
             _ => Ok(total_length),
         }
     }
 
-    fn expected_hash_bytes(info: &Info, total_length: u64) -> usize {
-        PieceLayout::new(info.piece_length, total_length).piece_count() * HASH_LENGTH
+    fn has_matching_piece_hashes(info: &Info, total_length: u64) -> bool {
+        let hashes = info.pieces.chunks_exact(HASH_LENGTH);
+        let expected_count = total_length.div_ceil(info.piece_length);
+        hashes.remainder().is_empty()
+            && u32::try_from(hashes.len()).is_ok_and(|count| u64::from(count) == expected_count)
     }
 
     fn is_plain_file_name(name: &str) -> bool {
@@ -156,10 +159,8 @@ impl PreparedDownload {
                 });
 
                 ConnectionManager::new(
-                    layout,
+                    Dialer::new(layout, raw_info_hash, peer_id),
                     &ip_v4_peers,
-                    raw_info_hash,
-                    peer_id,
                     pieces,
                     peer_info.interval,
                     tracker_request,
@@ -385,6 +386,18 @@ mod tests {
 
                 assert!(err.contains("unsafe file name"), "{name}: {err}");
             });
+    }
+
+    #[test]
+    fn an_oversized_piece_count_is_rejected_without_overflow() {
+        let err = rejection(TorrentBytes {
+            length: Some(1 << 62),
+            piece_length: 1,
+            hash_bytes: 0,
+            ..TorrentBytes::default()
+        });
+
+        assert!(err.contains("piece hashes"), "{err}");
     }
 
     #[test]

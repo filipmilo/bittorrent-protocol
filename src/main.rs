@@ -17,6 +17,7 @@ async fn main() -> ExitCode {
     match download(Cli::parse()).await {
         Ok(exit_code) => exit_code,
         Err(message) => {
+            let message = message.replace('\r', "\\r").replace('\n', "\\n");
             eprintln!("error: {message}");
             ExitCode::FAILURE
         }
@@ -33,9 +34,8 @@ async fn download(cli: Cli) -> Result<ExitCode, String> {
 
     color_eyre::install().map_err(|error| error.to_string())?;
     let (progress_tx, progress_rx) = std::sync::mpsc::channel::<tui::ProgressEvent>();
-    tokio::spawn(prepared.run(progress_tx));
-
     let mut terminal = ratatui::try_init().map_err(|error| error.to_string())?;
+    tokio::spawn(prepared.run(progress_tx));
     let outcome = tui::app::App::new(progress_rx, Instant::now()).run(&mut terminal);
     ratatui::restore();
 

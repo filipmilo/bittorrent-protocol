@@ -59,8 +59,8 @@ impl Messages {
             1 => Self::Unchoke,
             2 => Self::Interested,
             3 => Self::NotInterested,
-            4 => Self::Have(u32::from_be_bytes(payload.try_into().unwrap()) as u32),
-            5 => Self::Bitfield(payload.iter().map(|&val| val).collect()),
+            4 => Self::Have(u32::from_be_bytes(payload.try_into().unwrap())),
+            5 => Self::Bitfield(payload.to_vec()),
             6 => {
                 let index = u32::from_be_bytes(payload[0..4].try_into().unwrap());
                 let begin = u32::from_be_bytes(payload[4..8].try_into().unwrap());
@@ -72,7 +72,7 @@ impl Messages {
                 let index = u32::from_be_bytes(payload[0..4].try_into().unwrap());
                 let begin = u32::from_be_bytes(payload[4..8].try_into().unwrap());
 
-                let piece: Vec<u8> = payload[8..].iter().map(|&val| val).collect();
+                let piece: Vec<u8> = payload[8..].to_vec();
 
                 Self::Piece(index, begin, piece)
             }
@@ -136,7 +136,7 @@ impl Messages {
             return Some((*index, *begin, *length));
         }
 
-        return None;
+        None
     }
 }
 
@@ -475,7 +475,7 @@ impl Connection {
 
         stream.read_exact(&mut message).await?;
 
-        if message.len() == 0 {
+        if message.is_empty() {
             return Ok(Messages::keepalive());
         }
 

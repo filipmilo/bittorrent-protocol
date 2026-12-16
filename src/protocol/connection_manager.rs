@@ -73,13 +73,21 @@ impl Bitfield {
 }
 
 #[derive(Debug, Clone)]
-struct Dialer {
+pub(super) struct Dialer {
     layout: PieceLayout,
     raw_info_hash: Vec<u8>,
     peer_id: String,
 }
 
 impl Dialer {
+    pub(super) fn new(layout: PieceLayout, raw_info_hash: Vec<u8>, peer_id: String) -> Self {
+        Self {
+            layout,
+            raw_info_hash,
+            peer_id,
+        }
+    }
+
     fn dial(&self, peer: Peer, tx: mpsc::Sender<ManagerMessage>) {
         let dialer = self.clone();
 
@@ -147,11 +155,9 @@ pub struct ConnectionManager {
 }
 
 impl ConnectionManager {
-    pub fn new(
-        layout: PieceLayout,
+    pub(super) fn new(
+        dialer: Dialer,
         peers: &[Peer],
-        raw_info_hash: Vec<u8>,
-        peer_id: String,
         piece_hashes: Vec<String>,
         tracker_interval: u64,
         tracker_request: TrackerRequest,
@@ -160,12 +166,6 @@ impl ConnectionManager {
     ) -> Self {
         let (tx, rx) = mpsc::channel::<ManagerMessage>(100);
         let (announce_tx, announce_rx) = mpsc::channel::<()>(1);
-
-        let dialer = Dialer {
-            layout,
-            raw_info_hash,
-            peer_id,
-        };
 
         peers
             .iter()
