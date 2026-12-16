@@ -20,7 +20,7 @@
   - `impl Info { pub fn total_length(&self) -> u64; pub fn files(&self) -> Vec<FileEntry> }` — `files()` returns `[FileEntry { length, path: vec![name] }]` for `Single`, and the entries with `name` prepended for `Multi`, so callers join every path onto `dest` the same way
   - `pub fn validate_segment(segment: &str) -> Result<(), String>`; `Info::try_from` calls it on `name` and every path segment and rejects the torrent with the offending entry in the message
 
-- [ ] **Step 1: Write the failing tests** (fixtures are literal bencode; the 20-byte `pieces` value can be `20:aaaaaaaaaaaaaaaaaaaa`)
+- [x] **Step 1: Write the failing tests** (fixtures are literal bencode; the 20-byte `pieces` value can be `20:aaaaaaaaaaaaaaaaaaaa`)
 
 ```rust
 const MULTI: &[u8] = b"d5:filesld6:lengthi3e4:pathl1:a5:x.txteed6:lengthi5e4:pathl5:y.binee\
@@ -58,10 +58,10 @@ fn a_torrent_with_a_dotdot_path_is_rejected_naming_the_entry() {
 
 `parse_info` is a test helper: `Bencode::decode_dict(bytes.to_vec())` then `Info::try_from`.
 
-- [ ] **Step 2: Run `cargo test torrent_file::tests` — expect FAIL.**
-- [ ] **Step 3: Implement.** `files` is a list (`try_into_list`), each element a dict whose `path` is a list of strings.
-- [ ] **Step 4: Run `cargo test` — expect PASS (fix call sites of `info.length` by switching to `total_length()`).**
-- [ ] **Step 5: Commit** `feat: parse multi-file metainfo and reject unsafe paths`
+- [x] **Step 2: Run `cargo test torrent_file::tests` — expect FAIL.**
+- [x] **Step 3: Implement.** `files` is a list (`try_into_list`), each element a dict whose `path` is a list of strings.
+- [x] **Step 4: Run `cargo test` — expect PASS (fix call sites of `info.length` by switching to `total_length()`).**
+- [x] **Step 5: Commit** `feat: parse multi-file metainfo and reject unsafe paths`
 
 ### Task 2.2: Piece-to-file span mapping
 
@@ -73,7 +73,7 @@ fn a_torrent_with_a_dotdot_path_is_rejected_naming_the_entry() {
   - `#[derive(Debug, PartialEq)] pub struct Span { pub file: usize, pub file_offset: u64, pub range: std::ops::Range<usize> }`
   - `pub fn spans(file_lengths: &[u64], offset: u64, len: usize) -> Vec<Span>` — `range` indexes into the piece buffer; zero-length files never produce a span
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```rust
 #[test]
@@ -109,10 +109,10 @@ fn spans_always_cover_the_whole_piece() {
 }
 ```
 
-- [ ] **Step 2: Run `cargo test storage::tests` — expect FAIL.**
-- [ ] **Step 3: Implement** as a fold over running file start offsets, intersecting `[offset, offset+len)` with each file's `[start, start+length)`.
-- [ ] **Step 4: Run `cargo test storage::tests` — expect PASS.**
-- [ ] **Step 5: Commit** `feat: map piece byte ranges onto files`
+- [x] **Step 2: Run `cargo test storage::tests` — expect FAIL.**
+- [x] **Step 3: Implement** as a fold over running file start offsets, intersecting `[offset, offset+len)` with each file's `[start, start+length)`.
+- [x] **Step 4: Run `cargo test storage::tests` — expect PASS.**
+- [x] **Step 5: Commit** `feat: map piece byte ranges onto files`
 
 ### Task 2.3: Storage that writes and reads pieces across files
 
@@ -127,7 +127,7 @@ fn spans_always_cover_the_whole_piece() {
   - `impl Storage { pub fn create(dest: &Path, info: &Info) -> std::io::Result<Self>; pub fn write_piece(&mut self, index: u32, piece: &[u8]) -> std::io::Result<()>; pub fn read_piece(&mut self, index: u32) -> std::io::Result<Vec<u8>>; pub fn root(dest: &Path, info: &Info) -> PathBuf; pub fn files_match(dest: &Path, info: &Info) -> bool }`
   - `create` makes parent dirs and opens each file read+write without truncating, then `set_len` to its full length (sparse). `files_match` is true when every file exists with its expected length (used by Part 3).
 
-- [ ] **Step 1: Write the failing tests** (use `tempfile::tempdir()` and the `MULTI` fixture's `Info`, piece length 4, total 8)
+- [x] **Step 1: Write the failing tests** (use `tempfile::tempdir()` and the `MULTI` fixture's `Info`, piece length 4, total 8)
 
 ```rust
 #[test]
@@ -166,10 +166,10 @@ fn files_match_detects_a_truncated_file() {
 }
 ```
 
-- [ ] **Step 2: Run `cargo test storage::tests` — expect FAIL.**
-- [ ] **Step 3: Implement**, with `layout.offset(index)` and `layout.piece_size(index)` feeding `spans`.
-- [ ] **Step 4: Run `cargo test` — expect PASS.**
-- [ ] **Step 5: Commit** `feat: storage writes and reads pieces across multiple files`
+- [x] **Step 2: Run `cargo test storage::tests` — expect FAIL.**
+- [x] **Step 3: Implement**, with `layout.offset(index)` and `layout.piece_size(index)` feeding `spans`.
+- [x] **Step 4: Run `cargo test` — expect PASS.**
+- [x] **Step 5: Commit** `feat: storage writes and reads pieces across multiple files`
 
 ### Task 2.4: Wire storage into the download
 
