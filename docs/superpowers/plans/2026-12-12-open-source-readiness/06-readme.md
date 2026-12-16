@@ -25,10 +25,10 @@
 **Files:**
 - Modify: `README.md`
 
-- [ ] **Step 1: Write the README** with the seven sections from spec Phase 5, in that order. Commands use the real binary name. The protocol table has columns `Feature | BEP | Status` and lists exactly the supported and missing items in the spec, re-checked against the code at this point (grep for `TcpListener` outside tests, `announce-list`, `udp://`, IPv6 filtering in `tracker.rs`). The container section shows a `docker run` with `-v` for the destination and the state dir and `-e <APP_NAME>_STATE_DIR=/state`, even though no image is published yet (say so).
-- [ ] **Step 2: Record a short TUI capture** (e.g. `vhs` or `asciinema` → GIF in `docs/assets/`) or a screenshot; link it at the top.
-- [ ] **Step 3: Verify:** in a fresh clone, follow the README literally from "Build from source" through `download --detach`, `status`, `attach`. Fix every step that does not work as written.
-- [ ] **Step 4: Commit** `docs: rewrite README with usage, container notes and protocol support`
+- [x] **Step 1: Write the README** with the seven sections from spec Phase 5, in that order. Commands use the real binary name. The protocol table has columns `Feature | BEP | Status` and lists exactly the supported and missing items in the spec, re-checked against the code at this point (grep for `TcpListener` outside tests, `announce-list`, `udp://`, IPv6 filtering in `tracker.rs`). The container section shows a `docker run` with `-v` for the destination and the state dir and `-e <APP_NAME>_STATE_DIR=/state`, even though no image is published yet (say so).
+- [x] **Step 2: Record a short TUI capture** (e.g. `vhs` or `asciinema` → GIF in `docs/assets/`) or a screenshot; link it at the top.
+- [x] **Step 3: Verify:** in a fresh clone, follow the README literally from "Build from source" through `download --detach`, `status`, `attach`. Fix every step that does not work as written.
+- [x] **Step 4: Commit** `docs: rewrite README with usage, container notes and protocol support`
 
 ## Verification
 
