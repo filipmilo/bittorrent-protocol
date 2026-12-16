@@ -70,7 +70,7 @@ fn only_failure_exits_non_zero() {
 ```
 
 - [x] **Step 2: Run — expect FAIL.** **Step 3: Implement.** **Step 4: Run `cargo test` — expect PASS.**
-- [ ] **Step 5: Manual:** `cargo run -- download <debian> -d /tmp/out --headless` logs to stdout; `kill -TERM <pid>` exits 0 within a second and the state says `stopped`; `cargo run -- download <debian> -d /tmp/out | cat` runs headless automatically.
+- [x] **Step 5: Manual:** `cargo run -- download <debian> -d /tmp/out --headless` logs to stdout; `kill -TERM <pid>` exits 0 within a second and the state says `stopped`; `cargo run -- download <debian> -d /tmp/out | cat` runs headless automatically.
 - [x] **Step 6: Commit** `feat: headless mode with graceful SIGINT/SIGTERM shutdown`
 
 ### Task 4.3: Live fields and tracker events
@@ -130,7 +130,7 @@ fn detached_argv_is_absolute_and_headless() {
 ```
 
 - [x] **Step 2: Run — expect FAIL.** **Step 3: Implement.** **Step 4: Run `cargo test` — expect PASS.**
-- [ ] **Step 5: Manual:** `--detach` returns immediately; close the terminal; from a new terminal `pgrep -f <APP_NAME>` still shows it; the state file keeps updating.
+- [x] **Step 5: Manual:** `--detach` returns immediately; close the terminal; from a new terminal `pgrep -f <APP_NAME>` still shows it; the state file keeps updating.
 - [x] **Step 6: Commit** `feat: detach downloads into the background`
 
 ### Task 4.5: `status` command
@@ -189,7 +189,7 @@ fn load_all_skips_files_that_do_not_parse() {
 ```
 
 - [x] **Step 2: Run — expect FAIL.** **Step 3: Implement.** **Step 4: Run `cargo test` — expect PASS.**
-- [ ] **Step 5: Manual (spec "done when"):** detach a download, `status` shows it progressing; `kill -TERM` it, `status` shows `stopped`; `kill -9` another, after 15 s `status` shows `interrupted`; `status --json | jq length` works.
+- [x] **Step 5: Manual (spec "done when"):** detach a download, `status` shows it progressing; `kill -TERM` it, `status` shows `stopped`; `kill -9` another, after 15 s `status` shows `interrupted`; `status --json | jq length` works.
 - [x] **Step 6: Commit** `feat: status command reading per-torrent state files`
 
 ## Verification
@@ -218,11 +218,11 @@ Run after the last task, from a clean build. Every check must pass before shippi
 
 ## Definition of Done
 
-- [ ] Tasks 4.1–4.5 are complete, each its own commit.
-- [ ] Every Verification check passed; output in the PR body.
-- [ ] Exit codes: 0 for completed and stopped, 1 for failure, 2 for usage errors (evidence from steps 7, 12, and a
+- [x] Tasks 4.1–4.5 are complete, each its own commit.
+- [x] Every Verification check passed; output in the PR body.
+- [x] Exit codes: 0 for completed and stopped, 1 for failure, 2 for usage errors (evidence from steps 7, 12, and a
       failing case such as an unreachable tracker URL in a hand-made torrent).
-- [ ] The TUI path is unchanged in behaviour (one TUI run under `script` in the PR evidence).
+- [x] The TUI path is unchanged in behaviour (one TUI run under `script` in the PR evidence).
 
 ## Ship
 
