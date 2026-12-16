@@ -160,7 +160,7 @@ async fn a_stale_socket_file_is_replaced() {
   - `ExitReason::Detached` (set when `Esc` is pressed in attach mode) and `ExitReason::Disconnected` (set when `try_recv` reports `Disconnected` without a prior `Completed`); `App::new_attached(rx, started_at)` sets a flag so `Esc` yields `Detached`, not `Quit`; summaries read "Detached; the download keeps running" and "The download is no longer running"
   - `attach` connects to `paths.sock`, a reader task decodes lines into an `UnboundedSender`, `App::run` draws; the download is never signalled
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```rust
 #[test]
@@ -189,9 +189,9 @@ fn a_closed_stream_without_completion_reads_as_disconnected() {
 }
 ```
 
-- [ ] **Step 2–4:** run (FAIL) → implement → run `cargo test` (PASS).
-- [ ] **Step 5: Manual (spec "done when"):** `download <debian> --detach`, `attach` shows peers and the event log; `Esc` returns to the shell and `status` still shows it downloading; attach again works; two terminals can attach at once; when it completes, the attached TUI shows the completed summary.
-- [ ] **Step 6: Commit** `feat: attach the TUI to a running download`
+- [x] **Step 2–4:** run (FAIL) → implement → run `cargo test` (PASS).
+- [x] **Step 5: Manual (spec "done when"):** `download <debian> --detach`, `attach` shows peers and the event log; `Esc` returns to the shell and `status` still shows it downloading; attach again works; two terminals can attach at once; when it completes, the attached TUI shows the completed summary.
+- [x] **Step 6: Commit** `feat: attach the TUI to a running download`
 
 ## Verification
 
@@ -216,11 +216,11 @@ Run after the last task, from a clean build. Every check must pass before shippi
 
 ## Definition of Done
 
-- [ ] Tasks 5.1–5.4 are complete, each its own commit.
-- [ ] Every Verification check passed; output in the PR body.
-- [ ] Review Focus #5 is covered by `a_client_that_disconnects_does_not_stop_the_server` and verification step 7.
-- [ ] The local TUI (plain `download` in a terminal) behaves exactly as in Plan 04 (one run in the evidence).
-- [ ] No `std::sync::mpsc` remains in the progress path (`grep -rn "std::sync::mpsc" src` is empty).
+- [x] Tasks 5.1–5.4 are complete, each its own commit.
+- [x] Every Verification check passed; output in the PR body.
+- [x] Review Focus #5 is covered by `a_client_that_disconnects_does_not_stop_the_server` and verification step 7.
+- [x] The local TUI (plain `download` in a terminal) behaves exactly as in Plan 04 (one run in the evidence).
+- [x] No `std::sync::mpsc` remains in the progress path (`grep -rn "std::sync::mpsc" src` is empty).
 
 ## Ship
 
