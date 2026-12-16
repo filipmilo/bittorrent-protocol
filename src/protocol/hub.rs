@@ -143,7 +143,7 @@ impl ProgressStream<'_> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
     use crate::tui::{PeerPhase, PeerRow};
 

@@ -9,7 +9,7 @@ use tokio::sync::{
     watch,
 };
 
-use crate::protocol::download_task::{Outcome, PreparedDownload};
+use crate::protocol::download_task::{Outcome, RunningDownload};
 use crate::tui::ProgressEvent;
 
 pub fn exit_code(outcome: &Outcome) -> ExitCode {
@@ -20,7 +20,7 @@ pub fn exit_code(outcome: &Outcome) -> ExitCode {
 }
 
 pub async fn run_headless(
-    prepared: PreparedDownload,
+    prepared: RunningDownload,
     progress_tx: UnboundedSender<ProgressEvent>,
     progress_rx: UnboundedReceiver<ProgressEvent>,
 ) -> Outcome {
@@ -38,7 +38,7 @@ pub async fn run_headless(
 }
 
 async fn run_until_signal(
-    prepared: PreparedDownload,
+    prepared: RunningDownload,
     mut terminate: tokio::signal::unix::Signal,
     progress_tx: UnboundedSender<ProgressEvent>,
     progress_rx: UnboundedReceiver<ProgressEvent>,

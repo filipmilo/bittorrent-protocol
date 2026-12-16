@@ -1,11 +1,14 @@
 use std::fs::{self, File};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::Instant;
 
 use super::{
     bencode::Bencode,
     bitfield::Bitfield,
     connection_manager::{ConnectionManager, Dialer, Swarm},
+    control::{SocketGuard, serve},
+    hub::Hub,
     piece_layout::PieceLayout,
     resume::{Expected, ResumePlan, plan_resume, recheck},
     state::{
@@ -34,6 +37,18 @@ pub enum Outcome {
 
 #[derive(Debug)]
 pub struct PreparedDownload {
+    session: DownloadSession,
+    socket_path: PathBuf,
+    lock: File,
+}
+
+pub struct RunningDownload {
+    socket: SocketGuard,
+    prepared: PreparedDownload,
+}
+
+#[derive(Debug)]
+struct DownloadSession {
     torrent: TorrentFile,
     total_length: u64,
     output_path: PathBuf,
@@ -41,7 +56,6 @@ pub struct PreparedDownload {
     pieces: Vec<String>,
     have: Bitfield,
     recorder: StateRecorder,
-    lock: File,
 }
 
 impl DownloadTask {
@@ -108,13 +122,16 @@ impl DownloadTask {
             pid: None,
         };
         Ok(PreparedDownload {
-            torrent,
-            total_length,
-            output_path,
-            storage,
-            pieces,
-            have,
-            recorder: StateRecorder::new(state, paths, STATE_WRITE_INTERVAL),
+            socket_path: paths.sock.clone(),
+            session: DownloadSession {
+                torrent,
+                total_length,
+                output_path,
+                storage,
+                pieces,
+                have,
+                recorder: StateRecorder::new(state, paths, STATE_WRITE_INTERVAL),
+            },
             lock,
         })
     }
@@ -178,7 +195,38 @@ impl DownloadTask {
 }
 
 impl PreparedDownload {
+    pub async fn serve(self, hub: Arc<Hub>) -> Result<RunningDownload, String> {
+        let path = &self.socket_path;
+        let socket = serve(path.clone(), hub)
+            .await
+            .map_err(|error| format!("cannot listen on {}: {error}", path.display()))?;
+        Ok(RunningDownload {
+            socket,
+            prepared: self,
+        })
+    }
+}
+
+impl RunningDownload {
     pub async fn run(
+        self,
+        progress_tx: UnboundedSender<ProgressEvent>,
+        shutdown: watch::Receiver<bool>,
+    ) -> Outcome {
+        let PreparedDownload {
+            session,
+            lock: _lock,
+            ..
+        } = self.prepared;
+        let socket = self.socket;
+        let outcome = session.run(progress_tx, shutdown).await;
+        socket.finish().await;
+        outcome
+    }
+}
+
+impl DownloadSession {
+    async fn run(
         self,
         progress_tx: UnboundedSender<ProgressEvent>,
         mut shutdown: watch::Receiver<bool>,
@@ -191,7 +239,6 @@ impl PreparedDownload {
             pieces,
             have,
             mut recorder,
-            lock: _lock,
         } = self;
         let layout = PieceLayout::new(torrent.info.piece_length, total_length);
         let already_have = have.count();
@@ -450,9 +497,14 @@ mod tests {
         let (dir, result) = prepare(TorrentBytes::default());
         let prepared = result.unwrap();
 
-        assert_eq!(prepared.output_path, dir.path().join("out/payload.bin"));
         assert_eq!(
-            std::fs::metadata(&prepared.output_path).unwrap().len(),
+            prepared.session.output_path,
+            dir.path().join("out/payload.bin")
+        );
+        assert_eq!(
+            std::fs::metadata(&prepared.session.output_path)
+                .unwrap()
+                .len(),
             40_000
         );
     }
@@ -513,9 +565,12 @@ mod tests {
         });
 
         let prepared = result.unwrap();
-        assert_eq!(prepared.output_path, dir.path().join("out/payload.bin"));
         assert_eq!(
-            std::fs::metadata(prepared.output_path.join("a"))
+            prepared.session.output_path,
+            dir.path().join("out/payload.bin")
+        );
+        assert_eq!(
+            std::fs::metadata(prepared.session.output_path.join("a"))
                 .unwrap()
                 .len(),
             5

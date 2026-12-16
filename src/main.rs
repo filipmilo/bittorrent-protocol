@@ -11,7 +11,7 @@ use cli::{
     APP_NAME, Cli, Command, DownloadArgs, RunMode, StatusArgs, run_mode, state_dir_from_env,
 };
 use protocol::{
-    download_task::{DownloadTask, PreparedDownload},
+    download_task::{DownloadTask, RunningDownload},
     hub::Hub,
 };
 
@@ -80,6 +80,7 @@ async fn download(args: DownloadArgs) -> Result<ExitCode, String> {
     let (event_tx, event_rx) = tokio::sync::mpsc::unbounded_channel();
     let hub = Arc::new(Hub::spawn(event_rx));
     let progress = hub.forward();
+    let prepared = prepared.serve(hub).await?;
     if mode == RunMode::Headless {
         return Ok(headless::exit_code(
             &headless::run_headless(prepared, event_tx, progress).await,
@@ -101,7 +102,7 @@ fn start_detached(args: &DownloadArgs, state_dir: &Path) -> Result<ExitCode, Str
 }
 
 async fn run_tui(
-    prepared: PreparedDownload,
+    prepared: RunningDownload,
     progress_tx: tokio::sync::mpsc::UnboundedSender<tui::ProgressEvent>,
     progress_rx: tokio::sync::mpsc::UnboundedReceiver<tui::ProgressEvent>,
 ) -> Result<ExitCode, String> {

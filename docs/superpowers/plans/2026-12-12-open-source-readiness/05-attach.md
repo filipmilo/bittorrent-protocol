@@ -103,7 +103,7 @@ async fn a_subscriber_gets_the_snapshot_then_live_events() {
   - `pub async fn serve(path: PathBuf, hub: Arc<Hub>) -> std::io::Result<SocketGuard>` — removes a stale file at `path` (safe: the caller holds the torrent lock), binds `tokio::net::UnixListener`, spawns an accept loop; each client task writes `replay` lines then live lines; on `RecvError::Lagged` it writes a fresh `replay`; on any write error the client task ends quietly
   - Every download (TUI or headless) calls `serve` after `prepare` and keeps the guard alive until it returns
 
-- [ ] **Step 1: Write the failing tests** (tokio tests in a `tempfile::tempdir()`)
+- [x] **Step 1: Write the failing tests** (tokio tests in a `tempfile::tempdir()`)
 
 ```rust
 #[tokio::test]
@@ -143,8 +143,8 @@ async fn a_stale_socket_file_is_replaced() {
 }
 ```
 
-- [ ] **Step 2–4:** run (FAIL) → implement → run (PASS).
-- [ ] **Step 5: Commit** `feat: stream progress to attached clients over a Unix socket`
+- [x] **Step 2–4:** run (FAIL) → implement → run (PASS).
+- [x] **Step 5: Commit** `feat: stream progress to attached clients over a Unix socket`
 
 ### Task 5.4: `attach` command
 

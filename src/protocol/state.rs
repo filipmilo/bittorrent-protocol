@@ -45,7 +45,6 @@ pub struct StatePaths {
     pub tmp: PathBuf,
     pub torrent: PathBuf,
     pub lock: PathBuf,
-    #[expect(dead_code)]
     pub sock: PathBuf,
 }
 
