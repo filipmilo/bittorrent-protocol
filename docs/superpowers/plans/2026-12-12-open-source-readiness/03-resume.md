@@ -132,7 +132,7 @@ fn garbage_json_is_an_error_not_a_panic() {
 
 Rules, in order: `force_recheck` → `Recheck`; `Ok(None)` → `Fresh`; `Err(_)` → `Recheck` (log a warning); `version`/`info_hash`/`destination`/`piece_count` mismatch → `Recheck`; `!files_match` → `Recheck`; `have` fails `from_hex` → `Recheck`; else `Trust(indices)`.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```rust
 #[test]
@@ -175,10 +175,10 @@ fn recheck_keeps_only_pieces_whose_hash_matches() {
 }
 ```
 
-- [ ] **Step 2: Run `cargo test resume::tests` — expect FAIL.**
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run `cargo test resume::tests` — expect PASS.**
-- [ ] **Step 5: Commit** `feat: decide between fresh, trusted and rechecked resume`
+- [x] **Step 2: Run `cargo test resume::tests` — expect FAIL.**
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Run `cargo test resume::tests` — expect PASS.**
+- [x] **Step 5: Commit** `feat: decide between fresh, trusted and rechecked resume`
 
 ### Task 3.4: Single-instance lock
 

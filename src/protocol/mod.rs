@@ -7,6 +7,7 @@ pub mod download_task;
 mod peer_roster;
 mod piece_layout;
 mod piece_selection;
+mod resume;
 mod state;
 mod storage;
 mod torrent_file;
