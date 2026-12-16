@@ -1,8 +1,6 @@
 use std::collections::HashSet;
 
-use crate::protocol::{
-    connection_manager::Bitfield, constants::RAREST_FIRST_DOWNLOAD_COUNT_THRESHOLD,
-};
+use crate::protocol::{bitfield::Bitfield, constants::RAREST_FIRST_DOWNLOAD_COUNT_THRESHOLD};
 use rand::seq::IndexedRandom;
 
 #[derive(Debug)]

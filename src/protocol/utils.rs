@@ -15,3 +15,17 @@ pub fn sha1(candidate: &Vec<u8>) -> (Vec<u8>, String) {
             .collect::<String>(),
     )
 }
+
+pub fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|byte| format!("{:02x}", byte)).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn info_hash_hex_is_plain_lowercase() {
+        assert_eq!(hex(&[0xAB, 0x01]), "ab01");
+    }
+}

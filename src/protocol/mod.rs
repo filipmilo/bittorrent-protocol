@@ -1,4 +1,5 @@
 mod bencode;
+mod bitfield;
 mod connection;
 mod connection_manager;
 mod constants;
