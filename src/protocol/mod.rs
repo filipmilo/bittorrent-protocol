@@ -7,6 +7,7 @@ mod file_serializer;
 mod peer_roster;
 mod piece_layout;
 mod piece_selection;
+mod storage;
 mod torrent_file;
 mod tracker;
 mod utils;
