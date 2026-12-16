@@ -18,6 +18,17 @@ pub fn acknowledge_start() -> Result<(), String> {
         .map_err(|error| format!("cannot acknowledge detached startup: {error}"))
 }
 
+pub fn status_tip(info_hash: &str, state_dir: Option<&Path>) -> String {
+    let command = format!("{APP_NAME} status {info_hash}");
+    state_dir.map_or_else(
+        || command.clone(),
+        |dir| {
+            let quoted = dir.to_string_lossy().replace('\'', "'\\''");
+            format!("{command} --state-dir '{quoted}'")
+        },
+    )
+}
+
 pub fn detached_argv(args: &DownloadArgs, state_dir: &Path, cwd: &Path) -> Vec<OsString> {
     let state_dir = cwd.join(state_dir);
     let log_path = args.log_file.as_ref().map_or_else(
@@ -145,6 +156,18 @@ mod tests {
         assert!(!paths.sock.exists());
         assert!(!paths.tmp.exists());
         assert!(!state_dir.join("second.log").exists());
+    }
+
+    #[test]
+    fn status_tip_quotes_a_custom_state_directory() {
+        assert_eq!(
+            super::status_tip("abcd", None),
+            format!("{APP_NAME} status abcd")
+        );
+        assert_eq!(
+            super::status_tip("abcd", Some(Path::new("/tmp/owner's state"))),
+            format!("{APP_NAME} status abcd --state-dir '/tmp/owner'\\''s state'")
+        );
     }
 
     #[test]

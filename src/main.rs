@@ -104,7 +104,9 @@ fn start_detached(args: &DownloadArgs, state_dir: &Path) -> Result<ExitCode, Str
     let argv = detach::detached_argv(args, state_dir, &cwd);
     let pid = detach::spawn_detached(argv)
         .map_err(|error| format!("cannot start detached download: {error}"))?;
-    println!("started {name} (pid {pid}); check with: {APP_NAME} status {info_hash}");
+    let custom_state_dir = args.state_dir.as_ref().map(|_| cwd.join(state_dir));
+    let tip = detach::status_tip(&info_hash, custom_state_dir.as_deref());
+    println!("started {name} (pid {pid}); check with: {tip}");
     Ok(ExitCode::SUCCESS)
 }
 
