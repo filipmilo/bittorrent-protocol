@@ -140,7 +140,7 @@ The client is leech-only. It connects to peers to download and has no incoming p
 | Single-file and multi-file torrents | [3](https://www.bittorrent.org/beps/bep_0003.html) | ✅ Supported |
 | HTTP tracker announce with periodic re-announce | [3](https://www.bittorrent.org/beps/bep_0003.html) | ✅ Supported |
 | Compact peer lists | [23](https://www.bittorrent.org/beps/bep_0023.html) | ✅ Supported |
-| Peer wire handshake and every BEP 3 message (choke, unchoke, interested, not interested, have, bitfield, request, piece, cancel) | [3](https://www.bittorrent.org/beps/bep_0003.html) | ✅ Supported |
+| Peer handshake and download-side messages (choke, unchoke, interested, have, bitfield, request, piece, cancel) | [3](https://www.bittorrent.org/beps/bep_0003.html) | ✅ Supported |
 | Keep-alives | [3](https://www.bittorrent.org/beps/bep_0003.html) | ✅ Supported |
 | Request pipelining | — | ✅ Supported |
 | Rarest-first piece selection (random first pieces) | — | ✅ Supported |

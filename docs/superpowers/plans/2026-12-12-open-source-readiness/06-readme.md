@@ -49,10 +49,10 @@ Run after the last task, from a clean build. Every check must pass before shippi
 
 ## Definition of Done
 
-- [ ] Tasks 6.1–6.2 are complete, each its own commit.
+- [x] Tasks 6.1–6.2 are complete, each its own commit.
 - [ ] Every Verification check passed; output in the PR body.
-- [ ] The license is the one the user chose, and `Cargo.toml`'s `license` matches the files.
-- [ ] The README has all seven sections from the spec, in order.
+- [x] The license is the one the user chose, and `Cargo.toml`'s `license` matches the files.
+- [x] The README has all seven sections from the spec, in order.
 
 ## Ship
 
