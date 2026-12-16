@@ -15,6 +15,7 @@ use protocol::{
     hub::Hub,
 };
 
+mod attach;
 mod cli;
 mod detach;
 mod headless;
@@ -27,6 +28,7 @@ async fn main() -> ExitCode {
     let result = match Cli::parse().command {
         Command::Download(args) => download(args).await,
         Command::Status(args) => show_status(args),
+        Command::Attach(args) => attach::run(args).await,
     };
     match result {
         Ok(exit_code) => exit_code,
@@ -106,23 +108,30 @@ async fn run_tui(
     progress_tx: tokio::sync::mpsc::UnboundedSender<tui::ProgressEvent>,
     progress_rx: tokio::sync::mpsc::UnboundedReceiver<tui::ProgressEvent>,
 ) -> Result<ExitCode, String> {
-    color_eyre::install().map_err(|error| error.to_string())?;
-    let mut terminal = ratatui::try_init().map_err(|error| error.to_string())?;
     let (shutdown_tx, shutdown_rx) = tokio::sync::watch::channel(false);
     let task = tokio::spawn(prepared.run(progress_tx, shutdown_rx));
-    let outcome = tui::app::App::new(progress_rx, Instant::now()).run(&mut terminal);
-    ratatui::restore();
+    let outcome = run_dashboard(tui::app::App::new(progress_rx, Instant::now()));
     let _ = shutdown_tx.send(true);
     task.await.map_err(|error| error.to_string())?;
 
-    let summary = outcome.map_err(|error| error.to_string())?;
-    summary.lines().iter().for_each(|line| println!("{line}"));
+    outcome.map(show_summary)
+}
 
-    Ok(if summary.reason.is_failure() {
+fn run_dashboard(mut app: tui::app::App) -> Result<tui::summary::Summary, String> {
+    color_eyre::install().map_err(|error| error.to_string())?;
+    let mut terminal = ratatui::try_init().map_err(|error| error.to_string())?;
+    let outcome = app.run(&mut terminal);
+    ratatui::restore();
+    outcome.map_err(|error| error.to_string())
+}
+
+fn show_summary(summary: tui::summary::Summary) -> ExitCode {
+    summary.lines().iter().for_each(|line| println!("{line}"));
+    if summary.reason.is_failure() {
         ExitCode::FAILURE
     } else {
         ExitCode::SUCCESS
-    })
+    }
 }
 
 fn log_path(args: &DownloadArgs, state_dir: &Path) -> std::path::PathBuf {

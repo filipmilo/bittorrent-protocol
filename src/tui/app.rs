@@ -1,5 +1,5 @@
 use std::time::{Duration, Instant};
-use tokio::sync::mpsc::UnboundedReceiver;
+use tokio::sync::mpsc::{UnboundedReceiver, error::TryRecvError};
 
 use color_eyre::Result;
 use crossterm::event::{self, KeyCode};
@@ -28,6 +28,7 @@ pub struct App {
     throughput: Throughput,
     started_at: Instant,
     exit_reason: Option<ExitReason>,
+    attached: bool,
     progress_rx: UnboundedReceiver<ProgressEvent>,
 }
 
@@ -44,11 +45,30 @@ impl App {
             events: EventLog::new(EVENT_LOG_CAPACITY),
             throughput: Throughput::new(RATE_WINDOW, started_at),
             exit_reason: None,
+            attached: false,
+        }
+    }
+
+    pub fn new_attached(
+        progress_rx: UnboundedReceiver<ProgressEvent>,
+        started_at: Instant,
+    ) -> Self {
+        Self {
+            attached: true,
+            ..Self::new(progress_rx, started_at)
         }
     }
 
     pub fn apply_pending_events(&mut self, now: Instant) {
-        while let Ok(event) = self.progress_rx.try_recv() {
+        loop {
+            let event = match self.progress_rx.try_recv() {
+                Ok(event) => event,
+                Err(TryRecvError::Disconnected) if self.attached => {
+                    self.exit_reason.get_or_insert(ExitReason::Disconnected);
+                    break;
+                }
+                Err(_) => break,
+            };
             if let Some(line) = event.log_line() {
                 self.events.push(line);
             }
@@ -84,7 +104,11 @@ impl App {
     }
 
     pub fn quit(&mut self) {
-        self.exit_reason = Some(ExitReason::Quit);
+        self.exit_reason = Some(if self.attached {
+            ExitReason::Detached
+        } else {
+            ExitReason::Quit
+        });
     }
 
     pub fn summary(&self, now: Instant) -> Summary {
@@ -125,7 +149,17 @@ pub fn render(frame: &mut Frame, app: &App, now: Instant) {
     let outer = Block::bordered()
         .border_style(Style::default().fg(Color::DarkGray))
         .title(Line::from(" 🦀 rustorrent ".bold()).centered())
-        .title_bottom(Line::from(" Esc to quit ".dim()).centered());
+        .title_bottom(
+            Line::from(
+                if app.attached {
+                    " Esc to detach "
+                } else {
+                    " Esc to quit "
+                }
+                .dim(),
+            )
+            .centered(),
+        );
     let inner = outer.inner(frame.area());
 
     frame.render_widget(outer, frame.area());
@@ -306,6 +340,42 @@ mod tests {
         }
 
         (App::new(rx, start), tx, start)
+    }
+
+    #[test]
+    fn a_closed_stream_without_completion_reads_as_disconnected() {
+        let (tx, rx) = unbounded_channel();
+        let mut app = App::new_attached(rx, Instant::now());
+        tx.send(started()).unwrap();
+        drop(tx);
+        app.apply_pending_events(Instant::now());
+        let summary = app.summary(Instant::now());
+        assert_eq!(summary.reason, ExitReason::Disconnected);
+        assert!(
+            summary
+                .lines()
+                .iter()
+                .any(|line| line.contains("no longer running"))
+        );
+    }
+
+    #[test]
+    fn a_closed_stream_keeps_the_completion_reason() {
+        let (tx, rx) = unbounded_channel();
+        let mut app = App::new_attached(rx, Instant::now());
+        tx.send(started()).unwrap();
+        tx.send(ProgressEvent::Completed).unwrap();
+        drop(tx);
+        app.apply_pending_events(Instant::now());
+        assert_eq!(app.summary(Instant::now()).reason, ExitReason::Completed);
+    }
+
+    #[test]
+    fn quitting_an_attached_app_detaches() {
+        let (_tx, rx) = unbounded_channel();
+        let mut app = App::new_attached(rx, Instant::now());
+        app.quit();
+        assert_eq!(app.summary(Instant::now()).reason, ExitReason::Detached);
     }
 
     fn started() -> ProgressEvent {
