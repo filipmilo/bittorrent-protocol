@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
 use crate::protocol::bitfield::Bitfield;
-use crate::protocol::state::{self, Status, TorrentState};
+use crate::protocol::state::{self, STATE_VERSION, Status, TorrentState};
 use crate::tui::stats::format_rate;
 
 const STALE_AFTER: Duration = Duration::from_secs(15);
@@ -58,6 +58,14 @@ pub fn load_all(state_dir: &Path) -> Vec<TorrentState> {
 
 fn load_or_warn(path: PathBuf) -> Option<TorrentState> {
     state::load(&path)
+        .and_then(|loaded| match loaded {
+            Some(state) if state.version != STATE_VERSION => Err(format!(
+                "unsupported state version {} in {}",
+                state.version,
+                path.display()
+            )),
+            _ => Ok(loaded),
+        })
         .map_err(|message| eprintln!("warning: skipping {message}"))
         .ok()
         .flatten()
@@ -360,6 +368,17 @@ mod tests {
         )
         .unwrap();
         assert_eq!(load_all(dir.path()).len(), 1);
+    }
+
+    #[test]
+    fn load_all_skips_unsupported_state_versions() {
+        let dir = tempfile::tempdir().unwrap();
+        let foreign = TorrentState {
+            version: STATE_VERSION + 1,
+            ..state_named("foreign", "ab01")
+        };
+        save_atomic(&foreign, &StatePaths::new(dir.path(), "ab01")).unwrap();
+        assert!(load_all(dir.path()).is_empty());
     }
 
     #[test]
