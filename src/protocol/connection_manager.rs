@@ -3,7 +3,10 @@ use std::time::{Duration, Instant};
 
 use tokio::sync::{mpsc, watch};
 
-use crate::{protocol::piece_selection::PieceSelection, tui::ProgressEvent};
+use crate::{
+    protocol::piece_selection::PieceSelection,
+    tui::{ProgressEvent, stats::Throughput},
+};
 
 use super::bitfield::Bitfield;
 use super::{
@@ -14,7 +17,7 @@ use super::{
     download_task::Outcome,
     peer_roster::{Lifecycle, Roster},
     piece_layout::PieceLayout,
-    state::{StateRecorder, Status},
+    state::{Live, STATE_WRITE_INTERVAL, StateRecorder, Status},
     storage::Storage,
     tracker::{Peer, TrackerRequest, TrackerResponse},
     utils::sha1,
@@ -91,6 +94,8 @@ pub struct ConnectionManager {
     piece_hashes: Vec<String>,
     bitfield: Bitfield,
     state: StateRecorder,
+    throughput: Throughput,
+    replenisher: tokio::task::JoinHandle<()>,
     shutdown: watch::Receiver<bool>,
 
     connections: HashMap<String, ConnectionHandle>,
@@ -134,7 +139,7 @@ impl ConnectionManager {
             .iter()
             .for_each(|peer| dialer.dial(peer.clone(), tx.clone()));
 
-        tokio::spawn(Self::replenish(
+        let replenisher = tokio::spawn(Self::replenish(
             tracker_request,
             Duration::from_secs(tracker_interval),
             announce_rx,
@@ -148,6 +153,8 @@ impl ConnectionManager {
             tx,
             dialer,
             announce_tx,
+            replenisher,
+            throughput: Throughput::new(STATE_WRITE_INTERVAL, Instant::now()),
             piece_hashes,
             storage,
             progress_tx,
@@ -231,25 +238,42 @@ impl ConnectionManager {
     pub async fn download(&mut self) -> Outcome {
         self.publish_peers();
 
-        loop {
+        let outcome = loop {
             tokio::select! {
                 biased;
-                _ = async { let _ = self.shutdown.wait_for(|&stop| stop).await; } => break,
+                _ = async { let _ = self.shutdown.wait_for(|&stop| stop).await; } => break Outcome::Stopped,
                 _ = tokio::time::sleep_until(self.state.next_write().into()) => {
-                    self.state.record(&self.bitfield, Status::Downloading, Instant::now());
+                    self.record_state(Status::Downloading);
                 }
                 message = self.rx.recv() => {
-                    let Some(message) = message else { break };
+                    let Some(message) = message else { break Outcome::Stopped };
                     if let Some(outcome) = self.handle_message(message) {
-                        return outcome;
+                        break outcome;
                     }
                     self.request_peers_if_short();
                 }
             }
+        };
+
+        if outcome == Outcome::Stopped {
+            self.record_state(Status::Stopped);
         }
-        self.state
-            .record(&self.bitfield, Status::Stopped, Instant::now());
-        Outcome::Stopped
+        self.replenisher.abort();
+        let _ = (&mut self.replenisher).await;
+        outcome
+    }
+
+    pub fn downloaded_bytes(&self) -> u64 {
+        self.throughput.total_bytes()
+    }
+
+    fn record_state(&mut self, status: Status) {
+        let now = Instant::now();
+        let live = Live {
+            download_rate: self.throughput.bytes_per_sec(now).map(|rate| rate as u64),
+            peers_live: self.live_peers(),
+        };
+        self.state.record(&self.bitfield, status, live, now);
     }
 
     fn handle_message(&mut self, message: ManagerMessage) -> Option<Outcome> {
@@ -299,9 +323,7 @@ impl ConnectionManager {
                 None
             }
             ManagerMessage::ChokeState(peer_ip, choked) => {
-                let Some(conn) = self.connections.get_mut(&peer_ip) else {
-                    return None;
-                };
+                let conn = self.connections.get_mut(&peer_ip)?;
 
                 conn.choked = choked;
 
@@ -326,9 +348,7 @@ impl ConnectionManager {
                 None
             }
             ManagerMessage::PiecesAvailable(peer_ip, pieces) => {
-                let Some(conn) = self.connections.get_mut(&peer_ip) else {
-                    return None;
-                };
+                let conn = self.connections.get_mut(&peer_ip)?;
 
                 // A `Have` only nudges the piece count by one, and arrives once per
                 // piece per peer. Only the first announcement adds a table row.
@@ -354,9 +374,7 @@ impl ConnectionManager {
                 None
             }
             ManagerMessage::PieceRecieved(from, index, piece) => {
-                let Some(conn) = self.connections.get_mut(&from) else {
-                    return None;
-                };
+                let conn = self.connections.get_mut(&from)?;
 
                 conn.is_downloading = false;
                 conn.current_piece = None;
@@ -387,8 +405,7 @@ impl ConnectionManager {
                 }
 
                 if let Err(error) = self.storage.write_piece(index, &piece) {
-                    self.state
-                        .record(&self.bitfield, Status::Failed, Instant::now());
+                    self.record_state(Status::Failed);
                     let reason = format!("cannot write piece {index}: {error}");
                     let _ = self.progress_tx.send(ProgressEvent::Failed {
                         reason: reason.clone(),
@@ -396,6 +413,7 @@ impl ConnectionManager {
                     return Some(Outcome::Failed(reason));
                 }
 
+                self.throughput.record(Instant::now(), piece.len() as u64);
                 self.bitfield.set_downloaded(index as usize);
                 self.requested_pieces.remove(&index);
                 self.piece_availability.increment_download_count();
@@ -403,14 +421,11 @@ impl ConnectionManager {
                 let _ = self.progress_tx.send(ProgressEvent::PieceDownloaded);
 
                 if self.bitfield.is_completed() {
-                    self.state
-                        .record(&self.bitfield, Status::Completed, Instant::now());
+                    self.record_state(Status::Completed);
                     let _ = self.progress_tx.send(ProgressEvent::Completed);
                     return Some(Outcome::Completed);
                 }
 
-                self.state
-                    .record(&self.bitfield, Status::Downloading, Instant::now());
                 self.fill_request_slots();
                 self.publish_peers();
 

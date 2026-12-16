@@ -84,7 +84,7 @@ fn only_failure_exits_non_zero() {
   - `StateRecorder::record(&mut self, have: &Bitfield, status: Status, live: Live, now: Instant)` with `pub struct Live { pub download_rate: Option<u64>, pub peers_live: usize }`; the manager keeps a `tui::stats::Throughput` for the rate
   - `TrackerRequest::with_event(&self, event: Event) -> Self` (derive `Clone`; make `Event` `pub`); the first announce sends `started`; completion and shutdown each send one announce with `completed` / `stopped`, bounded by `tokio::time::timeout(Duration::from_secs(2), ..)` and ignoring failures
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```rust
 #[test]
@@ -102,8 +102,8 @@ fn an_event_is_appended_to_the_announce_url() {
 
 (Extract the URL building in `fetch_peer_info` into `pub fn announce_url(&self) -> String` to make it testable.)
 
-- [ ] **Step 2: Run — expect FAIL.** **Step 3: Implement.** **Step 4: Run `cargo test` — expect PASS.**
-- [ ] **Step 5: Commit** `feat: record rate, peers and pid; send tracker lifecycle events`
+- [x] **Step 2: Run — expect FAIL.** **Step 3: Implement.** **Step 4: Run `cargo test` — expect PASS.**
+- [x] **Step 5: Commit** `feat: record rate, peers and pid; send tracker lifecycle events`
 
 ### Task 4.4: Detach
 

@@ -104,6 +104,12 @@ pub fn now_rfc3339() -> String {
     humantime::format_rfc3339_seconds(SystemTime::now()).to_string()
 }
 
+#[derive(Default)]
+pub struct Live {
+    pub download_rate: Option<u64>,
+    pub peers_live: usize,
+}
+
 #[derive(Debug)]
 pub struct StateRecorder {
     state: TorrentState,
@@ -127,7 +133,7 @@ impl StateRecorder {
             .map_or_else(Instant::now, |last| last + self.interval)
     }
 
-    pub fn record(&mut self, have: &Bitfield, status: Status, now: Instant) {
+    pub fn record(&mut self, have: &Bitfield, status: Status, live: Live, now: Instant) {
         if status == Status::Downloading
             && self
                 .last_write
@@ -140,6 +146,9 @@ impl StateRecorder {
         self.state.have = have.to_hex();
         self.state.status = status;
         self.state.updated_at = now_rfc3339();
+        self.state.download_rate = live.download_rate;
+        self.state.peers_live = Some(live.peers_live);
+        self.state.pid = Some(std::process::id());
         if let Err(error) = save_atomic(&self.state, &self.paths) {
             tracing::warn!(%error, path = %self.paths.json.display(), "Cannot save torrent progress");
         }
@@ -161,15 +170,31 @@ mod tests {
         );
         let start = Instant::now();
         let mut have = Bitfield::new(12);
-        recorder.record(&have, Status::Downloading, start);
+        recorder.record(&have, Status::Downloading, Live::default(), start);
         fs::remove_file(&path).unwrap();
         have.set_downloaded(0);
-        recorder.record(&have, Status::Downloading, start + Duration::from_secs(1));
+        recorder.record(
+            &have,
+            Status::Downloading,
+            Live::default(),
+            start + Duration::from_secs(1),
+        );
         assert!(!path.exists());
-        recorder.record(&have, Status::Stopped, start + Duration::from_secs(2));
+        recorder.record(
+            &have,
+            Status::Stopped,
+            Live {
+                download_rate: Some(4096),
+                peers_live: 2,
+            },
+            start + Duration::from_secs(2),
+        );
         let state = load(&path).unwrap().unwrap();
         assert_eq!(state.status, Status::Stopped);
         assert_eq!(state.have, "8000");
+        assert_eq!(state.pid, Some(std::process::id()));
+        assert_eq!(state.download_rate, Some(4096));
+        assert_eq!(state.peers_live, Some(2));
     }
 
     fn sample() -> TorrentState {

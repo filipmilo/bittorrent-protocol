@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use reqwest::Error;
 
 use super::{
@@ -145,6 +147,22 @@ impl TrackerRequest {
             event: Some(event),
             ..self.clone()
         }
+    }
+
+    pub async fn announce_terminal(&self, event: Event, downloaded: u64, left: u64) {
+        let request = Self {
+            downloaded: downloaded.to_string(),
+            left: left.to_string(),
+            ..self.with_event(event)
+        };
+        tracing::info!(
+            event = event.as_str(),
+            downloaded,
+            left,
+            "Sending tracker announce"
+        );
+        let _ = tokio::time::timeout(Duration::from_secs(2), reqwest::get(request.announce_url()))
+            .await;
     }
 
     pub fn announce_url(&self) -> String {

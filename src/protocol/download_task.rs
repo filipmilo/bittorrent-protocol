@@ -11,12 +11,12 @@ use super::{
     piece_layout::PieceLayout,
     resume::{Expected, ResumePlan, plan_resume, recheck},
     state::{
-        STATE_VERSION, STATE_WRITE_INTERVAL, StatePaths, StateRecorder, Status, TorrentState,
+        Live, STATE_VERSION, STATE_WRITE_INTERVAL, StatePaths, StateRecorder, Status, TorrentState,
         acquire_lock, load,
     },
     storage::Storage,
     torrent_file::{Info, TorrentFile},
-    tracker::{TrackerRequest, TrackerResponse},
+    tracker::{Event, TrackerRequest, TrackerResponse},
     utils::{hex, sha1},
 };
 use crate::{cli::DownloadArgs, tui::ProgressEvent};
@@ -200,12 +200,12 @@ impl PreparedDownload {
         });
 
         if already_have == pieces.len() {
-            recorder.record(&have, Status::Completed, Instant::now());
+            recorder.record(&have, Status::Completed, Live::default(), Instant::now());
             let _ = progress_tx.send(ProgressEvent::Completed);
             return Outcome::Completed;
         }
 
-        recorder.record(&have, Status::Downloading, Instant::now());
+        recorder.record(&have, Status::Downloading, Live::default(), Instant::now());
         let left = total_length
             - have
                 .get_available_pieces()
@@ -222,13 +222,26 @@ impl PreparedDownload {
 
         let _ = progress_tx.send(ProgressEvent::TrackerQuery);
 
-        let response = tokio::select! {
-            biased;
-            _ = shutdown.wait_for(|&stop| stop) => {
-                recorder.record(&have, Status::Stopped, Instant::now());
-                return Outcome::Stopped;
+        let response = {
+            let started_request = tracker_request.with_event(Event::Started);
+            let mut started = std::pin::pin!(started_request.fetch_peer_info());
+            loop {
+                tokio::select! {
+                    biased;
+                    _ = shutdown.wait_for(|&stop| stop) => break None,
+                    response = &mut started => break Some(response),
+                    _ = tokio::time::sleep_until(recorder.next_write().into()) => {
+                        recorder.record(&have, Status::Downloading, Live::default(), Instant::now());
+                    }
+                }
             }
-            response = tracker_request.fetch_peer_info() => response,
+        };
+        let Some(response) = response else {
+            recorder.record(&have, Status::Stopped, Live::default(), Instant::now());
+            tracker_request
+                .announce_terminal(Event::Stopped, 0, left)
+                .await;
+            return Outcome::Stopped;
         };
 
         match response {
@@ -239,12 +252,12 @@ impl PreparedDownload {
                     count: ip_v4_peers.len(),
                 });
 
-                ConnectionManager::new(
+                let mut manager = ConnectionManager::new(
                     Swarm {
                         dialer: Dialer::new(layout, raw_info_hash, peer_id),
                         peers: &ip_v4_peers,
                         tracker_interval: peer_info.interval,
-                        tracker_request,
+                        tracker_request: tracker_request.clone(),
                     },
                     pieces,
                     storage,
@@ -252,13 +265,25 @@ impl PreparedDownload {
                     have,
                     recorder,
                     shutdown,
-                )
-                .download()
-                .await
+                );
+                let outcome = manager.download().await;
+                let downloaded = manager.downloaded_bytes();
+                drop(manager);
+                let event = match outcome {
+                    Outcome::Completed => Some(Event::Completed),
+                    Outcome::Stopped => Some(Event::Stopped),
+                    Outcome::Failed(_) => None,
+                };
+                if let Some(event) = event {
+                    tracker_request
+                        .announce_terminal(event, downloaded, left - downloaded)
+                        .await;
+                }
+                outcome
             }
             Ok(TrackerResponse::Failure(reason)) => {
                 let reason = format!("tracker refused the announce: {reason}");
-                recorder.record(&have, Status::Failed, Instant::now());
+                recorder.record(&have, Status::Failed, Live::default(), Instant::now());
                 let _ = progress_tx.send(ProgressEvent::Failed {
                     reason: reason.clone(),
                 });
@@ -266,7 +291,7 @@ impl PreparedDownload {
             }
             Err(error) => {
                 let reason = format!("could not reach the tracker: {}", error.without_url());
-                recorder.record(&have, Status::Failed, Instant::now());
+                recorder.record(&have, Status::Failed, Live::default(), Instant::now());
                 let _ = progress_tx.send(ProgressEvent::Failed {
                     reason: reason.clone(),
                 });
