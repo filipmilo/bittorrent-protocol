@@ -1,11 +1,13 @@
 use std::process::ExitCode;
-use std::sync::mpsc::{self, Receiver};
 
 use tokio::signal::{
     ctrl_c,
     unix::{SignalKind, signal},
 };
-use tokio::sync::watch;
+use tokio::sync::{
+    mpsc::{UnboundedReceiver, UnboundedSender},
+    watch,
+};
 
 use crate::protocol::download_task::{Outcome, PreparedDownload};
 use crate::tui::ProgressEvent;
@@ -17,9 +19,13 @@ pub fn exit_code(outcome: &Outcome) -> ExitCode {
     }
 }
 
-pub async fn run_headless(prepared: PreparedDownload) -> Outcome {
+pub async fn run_headless(
+    prepared: PreparedDownload,
+    progress_tx: UnboundedSender<ProgressEvent>,
+    progress_rx: UnboundedReceiver<ProgressEvent>,
+) -> Outcome {
     let outcome = match signal(SignalKind::terminate()) {
-        Ok(terminate) => run_until_signal(prepared, terminate).await,
+        Ok(terminate) => run_until_signal(prepared, terminate, progress_tx, progress_rx).await,
         Err(error) => Outcome::Failed(format!("cannot listen for SIGTERM: {error}")),
     };
 
@@ -34,10 +40,11 @@ pub async fn run_headless(prepared: PreparedDownload) -> Outcome {
 async fn run_until_signal(
     prepared: PreparedDownload,
     mut terminate: tokio::signal::unix::Signal,
+    progress_tx: UnboundedSender<ProgressEvent>,
+    progress_rx: UnboundedReceiver<ProgressEvent>,
 ) -> Outcome {
     let (shutdown_tx, shutdown_rx) = watch::channel(false);
-    let (progress_tx, progress_rx) = mpsc::channel();
-    let progress = tokio::task::spawn_blocking(move || log_progress(progress_rx));
+    let progress = tokio::spawn(log_progress(progress_rx));
     let mut download = std::pin::pin!(prepared.run(progress_tx, shutdown_rx));
 
     let outcome = tokio::select! {
@@ -60,9 +67,9 @@ async fn run_until_signal(
     outcome
 }
 
-fn log_progress(progress: Receiver<ProgressEvent>) {
+async fn log_progress(mut progress: UnboundedReceiver<ProgressEvent>) {
     let (mut downloaded, mut total, mut received) = (0, 0, 0usize);
-    for event in progress {
+    while let Some(event) = progress.recv().await {
         if let Some(line) = event.log_line() {
             tracing::info!("{line}");
         }

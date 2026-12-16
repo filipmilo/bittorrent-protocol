@@ -2,6 +2,7 @@ use std::fs::OpenOptions;
 use std::io::{self, IsTerminal, Write};
 use std::path::Path;
 use std::process::ExitCode;
+use std::sync::Arc;
 use std::time::{Instant, SystemTime};
 
 use clap::Parser;
@@ -9,7 +10,10 @@ use clap::Parser;
 use cli::{
     APP_NAME, Cli, Command, DownloadArgs, RunMode, StatusArgs, run_mode, state_dir_from_env,
 };
-use protocol::download_task::{DownloadTask, PreparedDownload};
+use protocol::{
+    download_task::{DownloadTask, PreparedDownload},
+    hub::Hub,
+};
 
 mod cli;
 mod detach;
@@ -73,11 +77,16 @@ async fn download(args: DownloadArgs) -> Result<ExitCode, String> {
         }
     })?;
 
+    let (event_tx, event_rx) = tokio::sync::mpsc::unbounded_channel();
+    let hub = Arc::new(Hub::spawn(event_rx));
+    let progress = hub.forward();
     if mode == RunMode::Headless {
-        return Ok(headless::exit_code(&headless::run_headless(prepared).await));
+        return Ok(headless::exit_code(
+            &headless::run_headless(prepared, event_tx, progress).await,
+        ));
     }
 
-    run_tui(prepared).await
+    run_tui(prepared, event_tx, progress).await
 }
 
 fn start_detached(args: &DownloadArgs, state_dir: &Path) -> Result<ExitCode, String> {
@@ -91,9 +100,12 @@ fn start_detached(args: &DownloadArgs, state_dir: &Path) -> Result<ExitCode, Str
     Ok(ExitCode::SUCCESS)
 }
 
-async fn run_tui(prepared: PreparedDownload) -> Result<ExitCode, String> {
+async fn run_tui(
+    prepared: PreparedDownload,
+    progress_tx: tokio::sync::mpsc::UnboundedSender<tui::ProgressEvent>,
+    progress_rx: tokio::sync::mpsc::UnboundedReceiver<tui::ProgressEvent>,
+) -> Result<ExitCode, String> {
     color_eyre::install().map_err(|error| error.to_string())?;
-    let (progress_tx, progress_rx) = std::sync::mpsc::channel::<tui::ProgressEvent>();
     let mut terminal = ratatui::try_init().map_err(|error| error.to_string())?;
     let (shutdown_tx, shutdown_rx) = tokio::sync::watch::channel(false);
     let task = tokio::spawn(prepared.run(progress_tx, shutdown_rx));

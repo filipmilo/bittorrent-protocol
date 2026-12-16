@@ -5,6 +5,8 @@ pub mod event_log;
 pub mod stats;
 pub mod summary;
 
+pub const EVENT_LOG_CAPACITY: usize = 64;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum PeerPhase {
     Downloading,

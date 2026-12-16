@@ -1,5 +1,5 @@
-use std::sync::mpsc::Receiver;
 use std::time::{Duration, Instant};
+use tokio::sync::mpsc::UnboundedReceiver;
 
 use color_eyre::Result;
 use crossterm::event::{self, KeyCode};
@@ -13,10 +13,9 @@ use ratatui::{Frame, Terminal};
 use super::event_log::EventLog;
 use super::stats::{Throughput, format_bytes, format_duration, format_rate};
 use super::summary::{ExitReason, Summary};
-use super::{PeerPhase, PeerRow, ProgressEvent};
+use super::{EVENT_LOG_CAPACITY, PeerPhase, PeerRow, ProgressEvent};
 
 const RATE_WINDOW: Duration = Duration::from_secs(5);
-const EVENT_LOG_CAPACITY: usize = 64;
 const FRAME_INTERVAL: Duration = Duration::from_millis(200);
 
 pub struct App {
@@ -29,11 +28,11 @@ pub struct App {
     throughput: Throughput,
     started_at: Instant,
     exit_reason: Option<ExitReason>,
-    progress_rx: Receiver<ProgressEvent>,
+    progress_rx: UnboundedReceiver<ProgressEvent>,
 }
 
 impl App {
-    pub fn new(progress_rx: Receiver<ProgressEvent>, started_at: Instant) -> Self {
+    pub fn new(progress_rx: UnboundedReceiver<ProgressEvent>, started_at: Instant) -> Self {
         Self {
             progress_rx,
             started_at,
@@ -64,6 +63,7 @@ impl App {
                     self.downloaded = already_have;
                     self.piece_length = piece_length;
                     self.output_path = output_path;
+                    self.events = EventLog::new(EVENT_LOG_CAPACITY);
                 }
                 ProgressEvent::PieceDownloaded => {
                     self.downloaded += 1;
@@ -276,7 +276,7 @@ fn event_log(app: &App) -> Paragraph<'_> {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::mpsc::{Sender, channel};
+    use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
 
     use super::*;
 
@@ -295,8 +295,10 @@ mod tests {
 
     const PIECE_LENGTH: u64 = 262_144;
 
-    fn app_with_events(events: Vec<ProgressEvent>) -> (App, Sender<ProgressEvent>, Instant) {
-        let (tx, rx) = channel();
+    fn app_with_events(
+        events: Vec<ProgressEvent>,
+    ) -> (App, UnboundedSender<ProgressEvent>, Instant) {
+        let (tx, rx) = unbounded_channel();
         let start = Instant::now();
 
         for event in events {
@@ -406,7 +408,7 @@ mod tests {
 
     #[test]
     fn a_failed_event_ends_the_app_with_the_reason() {
-        let (tx, rx) = channel();
+        let (tx, rx) = unbounded_channel();
         let mut app = App::new(rx, Instant::now());
         tx.send(ProgressEvent::Failed {
             reason: "tracker refused".into(),
@@ -640,7 +642,7 @@ mod tests {
 
     #[test]
     fn draws_before_the_torrent_metadata_arrives() {
-        let (tx, rx) = channel();
+        let (tx, rx) = unbounded_channel();
         let start = Instant::now();
         drop(tx);
 

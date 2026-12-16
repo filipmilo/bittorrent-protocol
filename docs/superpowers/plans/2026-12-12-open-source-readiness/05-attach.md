@@ -55,7 +55,7 @@ fn every_event_kind_round_trips() {
   - `pub struct Hub { snapshot: Arc<Mutex<Snapshot>>, tx: tokio::sync::broadcast::Sender<ProgressEvent> }` with `pub fn spawn(rx: UnboundedReceiver<ProgressEvent>) -> Hub` (a task applies each event to the snapshot, then broadcasts) and `pub fn subscribe(&self) -> (Vec<ProgressEvent>, broadcast::Receiver<ProgressEvent>)` (taken under the same lock, so nothing falls between snapshot and stream). Broadcast capacity 1024.
   - The local TUI subscribes like any client, through a forwarder into an `UnboundedSender` feeding `App`.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```rust
 #[test]
@@ -88,8 +88,8 @@ async fn a_subscriber_gets_the_snapshot_then_live_events() {
 }
 ```
 
-- [ ] **Step 2–4:** run (FAIL) → implement → run `cargo test` (PASS). Manual: the local TUI still behaves exactly as before.
-- [ ] **Step 5: Commit** `refactor: route progress events through a snapshotting hub`
+- [x] **Step 2–4:** run (FAIL) → implement → run `cargo test` (PASS). Manual: the local TUI still behaves exactly as before.
+- [x] **Step 5: Commit** `refactor: route progress events through a snapshotting hub`
 
 ### Task 5.3: Control socket server
 

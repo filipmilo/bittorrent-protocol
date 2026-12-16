@@ -1,6 +1,5 @@
 use std::fs::{self, File};
 use std::path::{Path, PathBuf};
-use std::sync::mpsc::Sender;
 use std::time::Instant;
 
 use super::{
@@ -20,7 +19,7 @@ use super::{
 };
 use crate::{cli::DownloadArgs, tui::ProgressEvent};
 use nanoid::nanoid;
-use tokio::sync::watch;
+use tokio::sync::{mpsc::UnboundedSender, watch};
 
 const HASH_LENGTH: usize = 20;
 
@@ -181,7 +180,7 @@ impl DownloadTask {
 impl PreparedDownload {
     pub async fn run(
         self,
-        progress_tx: Sender<ProgressEvent>,
+        progress_tx: UnboundedSender<ProgressEvent>,
         mut shutdown: watch::Receiver<bool>,
     ) -> Outcome {
         let Self {

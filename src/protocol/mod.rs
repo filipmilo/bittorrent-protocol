@@ -5,6 +5,7 @@ mod connection_manager;
 mod constants;
 pub mod control;
 pub mod download_task;
+pub mod hub;
 mod peer_roster;
 mod piece_layout;
 mod piece_selection;
