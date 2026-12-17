@@ -640,6 +640,7 @@ mod tests {
                 download_rate: None,
                 peers_live: None,
                 pid: None,
+                output_id: None,
             },
             paths,
             STATE_WRITE_INTERVAL,

@@ -24,13 +24,17 @@ pub async fn run_headless(
     mut prepared: RunningDownload,
     progress_tx: UnboundedSender<ProgressEvent>,
     progress_rx: UnboundedReceiver<ProgressEvent>,
+    notify: bool,
 ) -> Result<Outcome, String> {
     let terminate = signal(SignalKind::terminate())
         .map_err(|error| format!("cannot listen for SIGTERM: {error}"))?;
-    if startup_ack_requested() {
-        prepared.publish_startup()?;
-        acknowledge_start()?;
-    }
+    let announced = if startup_ack_requested() {
+        let started = prepared.publish_startup()?;
+        acknowledge_start(&started)?;
+        (notify && started.outcome != crate::detach::Startup::Complete).then_some(started.name)
+    } else {
+        None
+    };
 
     let outcome = run_until_signal(prepared, terminate, progress_tx, progress_rx).await;
 
@@ -38,6 +42,14 @@ pub async fn run_headless(
         Outcome::Completed => tracing::info!("Download completed"),
         Outcome::Stopped => tracing::info!("Download stopped"),
         Outcome::Failed(reason) => tracing::error!("{reason}"),
+    }
+    if let Some(name) = announced {
+        let message = match &outcome {
+            Outcome::Failed(reason) => format!("Download failed for {name}: {reason}"),
+            Outcome::Completed => format!("Download completed for {name}"),
+            Outcome::Stopped => format!("Download stopped for {name}"),
+        };
+        crate::desktop::notify(&message);
     }
     Ok(outcome)
 }

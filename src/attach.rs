@@ -76,12 +76,37 @@ async fn select_socket(
 }
 
 pub async fn run(args: AttachArgs) -> Result<ExitCode, String> {
-    let dir = state_dir_from_env(args.state_dir)?;
-    let states = load_all(&dir);
+    run_with_completion(args, false).await
+}
+
+pub async fn run_with_completion(args: AttachArgs, follow: bool) -> Result<ExitCode, String> {
+    let dir = state_dir_from_env(args.state_dir.clone())?;
+    let states = load_all(&dir)
+        .into_iter()
+        .filter(|state| !follow || args.query.as_ref() == Some(&state.info_hash))
+        .collect::<Vec<_>>();
     let socket = match select_socket(&dir, &states, args.query.as_deref(), SystemTime::now()).await
     {
         Ok(socket) => socket,
         Err(message) => {
+            if follow
+                && let Some(hash) = &args.query
+                && let Some(state) = load_all(&dir).into_iter().find(|s| {
+                    s.info_hash == *hash && s.status != crate::protocol::state::Status::Downloading
+                })
+            {
+                print!(
+                    "{}",
+                    crate::status::render_table(std::slice::from_ref(&state), SystemTime::now())
+                );
+                return Ok(
+                    if state.status == crate::protocol::state::Status::Completed {
+                        ExitCode::SUCCESS
+                    } else {
+                        ExitCode::FAILURE
+                    },
+                );
+            }
             eprintln!("error: {message}");
             return Ok(ExitCode::FAILURE);
         }
@@ -130,6 +155,7 @@ mod tests {
             download_rate: None,
             peers_live: None,
             pid: None,
+            output_id: None,
         }
     }
 
