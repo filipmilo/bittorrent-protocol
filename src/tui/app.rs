@@ -26,6 +26,7 @@ pub struct App {
     peers: Vec<PeerRow>,
     events: EventLog,
     throughput: Throughput,
+    receives_block_updates: bool,
     started_at: Instant,
     exit_reason: Option<ExitReason>,
     attached: bool,
@@ -44,6 +45,7 @@ impl App {
             peers: Vec::new(),
             events: EventLog::new(EVENT_LOG_CAPACITY),
             throughput: Throughput::new(RATE_WINDOW, started_at),
+            receives_block_updates: false,
             exit_reason: None,
             attached: false,
         }
@@ -85,9 +87,15 @@ impl App {
                     self.output_path = output_path;
                     self.events = EventLog::new(EVENT_LOG_CAPACITY);
                 }
+                ProgressEvent::BytesReceived(bytes) => {
+                    self.receives_block_updates = true;
+                    self.throughput.record(now, bytes);
+                }
                 ProgressEvent::PieceDownloaded => {
                     self.downloaded += 1;
-                    self.throughput.record(now, self.piece_length);
+                    if !self.receives_block_updates {
+                        self.throughput.record(now, self.piece_length);
+                    }
                 }
                 ProgressEvent::Peers(peers) => self.peers = peers,
                 ProgressEvent::Completed => self.exit_reason = Some(ExitReason::Completed),
@@ -244,6 +252,7 @@ fn peer_table(app: &App) -> Table<'_> {
             Cell::from(peer.ip.clone()),
             Cell::from(peer.phase.label()).style(phase_style(peer.phase)),
             Cell::from(peer.in_flight.map_or_else(dash, |index| index.to_string())),
+            Cell::from(peer.in_flight_bytes.map_or_else(dash, format_bytes)),
             Cell::from(match peer.phase.is_live() {
                 true => peer.available_pieces.to_string(),
                 false => dash(),
@@ -257,11 +266,12 @@ fn peer_table(app: &App) -> Table<'_> {
             Constraint::Length(23),
             Constraint::Length(13),
             Constraint::Length(10),
+            Constraint::Length(11),
             Constraint::Min(5),
         ],
     )
     .header(
-        Row::new(vec!["PEER", "STATE", "IN FLIGHT", "HAS"]).style(
+        Row::new(vec!["PEER", "STATE", "IN FLIGHT", "RECEIVED", "HAS"]).style(
             Style::default()
                 .fg(Color::DarkGray)
                 .add_modifier(Modifier::BOLD),
@@ -403,7 +413,39 @@ mod tests {
     }
 
     #[test]
-    fn converts_downloaded_pieces_into_bytes_for_the_rate() {
+    fn incoming_blocks_update_speed_before_verification_without_double_counting() {
+        let (mut app, tx, start) = app_with_events(vec![started()]);
+        tx.send(ProgressEvent::BytesReceived(16384)).unwrap();
+        app.apply_pending_events(start);
+        let now = start + Duration::from_secs(1);
+        assert_eq!(app.summary(now).downloaded_pieces, 0);
+        assert_eq!(app.summary(now).bytes, 16384);
+        assert!(rendered_text(&app, now, 100, 30).contains("16.0 KiB/s"));
+        tx.send(ProgressEvent::BytesReceived(13)).unwrap();
+        tx.send(ProgressEvent::PieceDownloaded).unwrap();
+        app.apply_pending_events(now);
+        assert_eq!(app.summary(now).downloaded_pieces, 1);
+        assert_eq!(app.summary(now).bytes, 16397);
+    }
+
+    #[test]
+    fn shows_the_data_received_for_each_piece_in_flight() {
+        let row = PeerRow {
+            in_flight: Some(23),
+            in_flight_bytes: Some(131072),
+            ..peer("127.0.0.1", PeerPhase::Downloading)
+        };
+        let (app, now) = app_showing(vec![row]);
+        let text = rendered_text(&app, now, 100, 30);
+        let row = text
+            .lines()
+            .find(|line| line.contains("127.0.0.1"))
+            .unwrap();
+        assert!(row.contains("23") && row.contains("128.0 KiB"), "{row}");
+    }
+
+    #[test]
+    fn older_downloads_without_block_updates_still_report_a_rate() {
         let (mut app, _tx, start) =
             app_with_events(vec![started(), ProgressEvent::PieceDownloaded]);
 
@@ -448,6 +490,7 @@ mod tests {
             phase: PeerPhase::Downloading,
             available_pieces: 12,
             in_flight: Some(7),
+            in_flight_bytes: None,
         };
         let (mut app, _tx, start) =
             app_with_events(vec![started(), ProgressEvent::Peers(vec![peer.clone()])]);
@@ -525,12 +568,14 @@ mod tests {
                 phase: PeerPhase::Downloading,
                 available_pieces: 12,
                 in_flight: Some(7),
+                in_flight_bytes: None,
             },
             PeerRow {
                 ip: "10.0.0.2".to_string(),
                 phase: PeerPhase::Choked,
                 available_pieces: 90,
                 in_flight: None,
+                in_flight_bytes: None,
             },
         ];
         let (mut app, _tx, start) = app_with_events(vec![
@@ -601,6 +646,7 @@ mod tests {
             phase,
             available_pieces: 0,
             in_flight: None,
+            in_flight_bytes: None,
         }
     }
 
@@ -676,6 +722,7 @@ mod tests {
             phase: PeerPhase::Connecting,
             available_pieces: 0,
             in_flight: None,
+            in_flight_bytes: None,
         }]);
 
         let text = rendered_text(&app, now, 100, 30);

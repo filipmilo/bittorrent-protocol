@@ -19,7 +19,7 @@ use super::{
     torrent_file::{Info, TorrentFile},
     tracker::{Event, TrackerRequest},
     tracker_tiers::TrackerTiers,
-    utils::{hex, sha1},
+    utils::{hex, percent_encode, sha1},
 };
 use crate::detach::{Started, Startup};
 use crate::{cli::DownloadArgs, tui::ProgressEvent};
@@ -329,7 +329,7 @@ impl DownloadTask {
             .as_chunks::<HASH_LENGTH>()
             .0
             .iter()
-            .map(|chunk| chunk.iter().map(|byte| format!("%{byte:02x}")).collect())
+            .map(|chunk| percent_encode(chunk))
             .collect()
     }
 
@@ -462,7 +462,7 @@ impl DownloadSession {
                 .map(|index| layout.piece_size(index) as u64)
                 .sum::<u64>();
 
-        let (raw_info_hash, info_hash) = sha1(&torrent.info_raw);
+        let (info_hash, _) = sha1(&torrent.info_raw);
 
         let peer_id = format!("-RS0001-{}", nanoid!(12));
 
@@ -502,7 +502,7 @@ impl DownloadSession {
 
                 let mut manager = ConnectionManager::new(
                     Swarm {
-                        dialer: Dialer::new(layout, raw_info_hash, peer_id),
+                        dialer: Dialer::new(layout, info_hash, peer_id),
                         peers: &ip_v4_peers,
                         tracker_interval: peer_info.interval,
                         trackers: trackers.clone(),

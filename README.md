@@ -44,7 +44,7 @@ export PATH="$PWD/target/release:$PATH"
 
 ## Usage
 
-Use a local BitTorrent v1 `.torrent` file with an HTTP tracker and active seeders. Set `TORRENT` to its path. To follow the detached example, choose a download that will still be running when you attach.
+Use a local BitTorrent v1 `.torrent` file with an HTTP, HTTPS or IPv4 UDP tracker and active seeders. Set `TORRENT` to its path. To follow the detached example, choose a download that will still be running when you attach.
 
 ```sh
 TORRENT="$HOME/example.torrent"
@@ -61,6 +61,8 @@ Press **Esc** to close the attached TUI while the download keeps running. Withou
 `status` lists saved downloads. Add `--json` for the raw state records. Both `status` and `attach` accept a case-insensitive name substring or info-hash prefix as their optional query. `attach` requires exactly one matching active download. If several are listed, retry with a specific hash prefix.
 
 The CLI uses `--dest`, then the configured destination, then the current directory. Use the same destination and state directory when resuming. The state directory is chosen from `--state-dir`, `TESSERA_STATE_DIR`, `$XDG_STATE_HOME/tessera`, then `~/.local/state/tessera`. It stores a JSON progress record, a copy of the torrent, a lock and a live Unix socket keyed by info hash. A saved download that has gone more than 15 seconds without an update appears as `interrupted` in the status table.
+
+The dashboard shows the piece number under `IN FLIGHT` and the bytes received for that piece under `RECEIVED`. Transfer speed includes incoming blocks. The piece count and saved progress advance after verification and writing to disk. A peer with outstanding requests gets 90 seconds to deliver the next valid block before Tessera disconnects and releases its requests.
 
 Foreground headless logs go to stdout by default. TUI and detached downloads default to `tessera.log` in the state directory. Use `--log-file` to choose a different path.
 
@@ -245,11 +247,14 @@ Keep both writable mounts to resume across container runs. The state mount also 
 
 The client is leech-only. It connects to peers to download and has no incoming peer listener or upload support.
 
+Tessera tries trackers in tier order. If a tracker fails or takes more than 15 seconds to respond, Tessera tries the next one. UDP tracker URLs need an explicit port. UDP announces go directly to the tracker, so an HTTP proxy does not carry them.
+
 | Feature | BEP | Status |
 | --- | --- | --- |
 | Bencode and metainfo (`.torrent`) parsing | [3](https://www.bittorrent.org/beps/bep_0003.html) | ✅ Supported |
 | Single-file and multi-file torrents | [3](https://www.bittorrent.org/beps/bep_0003.html) | ✅ Supported |
-| HTTP tracker announce with periodic re-announce | [3](https://www.bittorrent.org/beps/bep_0003.html) | ✅ Supported |
+| HTTP and HTTPS tracker announces with periodic re-announces | [3](https://www.bittorrent.org/beps/bep_0003.html) | ✅ Supported |
+| IPv4 UDP tracker announces with path and query support | [15](https://www.bittorrent.org/beps/bep_0015.html), [41](https://www.bittorrent.org/beps/bep_0041.html) | ✅ Supported |
 | Multi-tracker `announce-list` | [12](https://www.bittorrent.org/beps/bep_0012.html) | ✅ Supported |
 | Compact peer lists | [23](https://www.bittorrent.org/beps/bep_0023.html) | ✅ Supported |
 | Peer handshake and download-side messages (choke, unchoke, interested, have, bitfield, request, piece, cancel) | [3](https://www.bittorrent.org/beps/bep_0003.html) | ✅ Supported |
@@ -262,7 +267,6 @@ The client is leech-only. It connects to peers to download and has no incoming p
 | Resume from saved progress | — | ✅ Supported |
 | Incoming connections (nothing listens on the announced port) | [3](https://www.bittorrent.org/beps/bep_0003.html) | ❌ Missing |
 | Uploading / seeding (peer requests are not served, no choking algorithm) | [3](https://www.bittorrent.org/beps/bep_0003.html) | ❌ Missing |
-| UDP trackers | [15](https://www.bittorrent.org/beps/bep_0015.html) | ❌ Missing |
 | DHT | [5](https://www.bittorrent.org/beps/bep_0005.html) | ❌ Missing |
 | Peer exchange (PEX) | [11](https://www.bittorrent.org/beps/bep_0011.html) | ❌ Missing |
 | Magnet links and metadata exchange | [9](https://www.bittorrent.org/beps/bep_0009.html) | ❌ Missing |

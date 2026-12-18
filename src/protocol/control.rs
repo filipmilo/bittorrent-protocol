@@ -213,6 +213,7 @@ mod tests {
             phase: PeerPhase::Idle,
             available_pieces: 0,
             in_flight: None,
+            in_flight_bytes: None,
         }]))
         .unwrap();
         live.recv().await.unwrap();
@@ -278,12 +279,14 @@ mod tests {
             ProgressEvent::TrackerQuery,
             ProgressEvent::TrackerPeers { count: 2 },
             ProgressEvent::PeersDiscovered { count: 3 },
+            ProgressEvent::BytesReceived(16384),
             ProgressEvent::PieceDownloaded,
             ProgressEvent::Peers(vec![PeerRow {
                 ip: "1.2.3.4".into(),
                 phase: PeerPhase::Choked,
                 available_pieces: 2,
                 in_flight: Some(1),
+                in_flight_bytes: None,
             }]),
             ProgressEvent::HashMismatch { index: 9 },
             ProgressEvent::EndGame,
