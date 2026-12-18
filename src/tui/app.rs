@@ -9,6 +9,7 @@ use ratatui::style::{Color, Modifier, Style, Stylize};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Cell, LineGauge, Padding, Paragraph, Row, Table};
 use ratatui::{Frame, Terminal};
+use tokio::sync::oneshot;
 
 use super::event_log::EventLog;
 use super::stats::{Throughput, format_bytes, format_duration, format_rate};
@@ -30,6 +31,7 @@ pub struct App {
     started_at: Instant,
     exit_reason: Option<ExitReason>,
     attached: bool,
+    stop_tx: Option<oneshot::Sender<()>>,
     progress_rx: UnboundedReceiver<ProgressEvent>,
 }
 
@@ -48,15 +50,18 @@ impl App {
             receives_block_updates: false,
             exit_reason: None,
             attached: false,
+            stop_tx: None,
         }
     }
 
     pub fn new_attached(
         progress_rx: UnboundedReceiver<ProgressEvent>,
         started_at: Instant,
+        stop_tx: oneshot::Sender<()>,
     ) -> Self {
         Self {
             attached: true,
+            stop_tx: Some(stop_tx),
             ..Self::new(progress_rx, started_at)
         }
     }
@@ -98,6 +103,7 @@ impl App {
                     }
                 }
                 ProgressEvent::Peers(peers) => self.peers = peers,
+                ProgressEvent::Stopped => self.exit_reason = Some(ExitReason::Stopped),
                 ProgressEvent::Completed => self.exit_reason = Some(ExitReason::Completed),
                 ProgressEvent::Failed { reason } => {
                     self.exit_reason = Some(ExitReason::Failed(reason))
@@ -109,6 +115,18 @@ impl App {
 
     fn remaining_bytes(&self) -> u64 {
         self.total_pieces.saturating_sub(self.downloaded) as u64 * self.piece_length
+    }
+
+    fn handle_key(&mut self, key: event::KeyEvent) {
+        match key.code {
+            KeyCode::Esc if !self.attached || self.stop_tx.is_some() => self.quit(),
+            KeyCode::Char('s' | 'S') if (key.modifiers - event::KeyModifiers::SHIFT).is_empty() => {
+                if let Some(stop) = self.stop_tx.take() {
+                    let _ = stop.send(());
+                }
+            }
+            _ => {}
+        }
     }
 
     pub fn quit(&mut self) {
@@ -141,9 +159,9 @@ impl App {
 
             if event::poll(FRAME_INTERVAL)?
                 && let event::Event::Key(key) = event::read()?
-                && key.code == KeyCode::Esc
+                && key.is_press()
             {
-                self.quit();
+                self.handle_key(key);
             }
 
             self.apply_pending_events(Instant::now());
@@ -159,8 +177,10 @@ pub fn render(frame: &mut Frame, app: &App, now: Instant) {
         .title(Line::from(format!(" 🦀 {} ", crate::cli::APP_NAME).bold()).centered())
         .title_bottom(
             Line::from(
-                if app.attached {
-                    " Esc to detach "
+                if app.stop_tx.is_some() {
+                    " S to stop · Esc to detach "
+                } else if app.attached {
+                    " Stopping… "
                 } else {
                     " Esc to quit "
                 }
@@ -355,7 +375,7 @@ mod tests {
     #[test]
     fn a_closed_stream_without_completion_reads_as_disconnected() {
         let (tx, rx) = unbounded_channel();
-        let mut app = App::new_attached(rx, Instant::now());
+        let mut app = App::new_attached(rx, Instant::now(), oneshot::channel().0);
         tx.send(started()).unwrap();
         drop(tx);
         app.apply_pending_events(Instant::now());
@@ -372,7 +392,7 @@ mod tests {
     #[test]
     fn a_closed_stream_keeps_the_completion_reason() {
         let (tx, rx) = unbounded_channel();
-        let mut app = App::new_attached(rx, Instant::now());
+        let mut app = App::new_attached(rx, Instant::now(), oneshot::channel().0);
         tx.send(started()).unwrap();
         tx.send(ProgressEvent::Completed).unwrap();
         drop(tx);
@@ -381,9 +401,22 @@ mod tests {
     }
 
     #[test]
+    fn attached_stop_waits_for_confirmation() {
+        let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
+        let (stop, mut request) = oneshot::channel();
+        let mut app = App::new_attached(rx, Instant::now(), stop);
+        app.handle_key(KeyCode::Char('s').into());
+        request.try_recv().unwrap();
+        assert!(app.exit_reason.is_none());
+        tx.send(ProgressEvent::Stopped).unwrap();
+        app.apply_pending_events(Instant::now());
+        assert_eq!(app.exit_reason, Some(ExitReason::Stopped));
+    }
+
+    #[test]
     fn quitting_an_attached_app_detaches() {
         let (_tx, rx) = unbounded_channel();
-        let mut app = App::new_attached(rx, Instant::now());
+        let mut app = App::new_attached(rx, Instant::now(), oneshot::channel().0);
         app.quit();
         assert_eq!(app.summary(Instant::now()).reason, ExitReason::Detached);
     }

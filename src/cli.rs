@@ -41,6 +41,8 @@ pub enum Command {
     Status(StatusArgs),
     #[command(about = "Attach the TUI to a running download")]
     Attach(AttachArgs),
+    #[command(about = "Stop one running download and keep its progress")]
+    Stop(StopArgs),
     #[command(hide = true)]
     Receive { terminal: Option<String> },
 }
@@ -106,6 +108,14 @@ pub struct StatusArgs {
 pub struct AttachArgs {
     #[arg(help = "Name substring or info-hash prefix")]
     pub query: Option<String>,
+    #[arg(long, value_name = "DIR", help = state_dir_help())]
+    pub state_dir: Option<PathBuf>,
+}
+
+#[derive(Args, Serialize, Deserialize)]
+pub struct StopArgs {
+    #[arg(help = "Name substring or info-hash prefix")]
+    pub query: String,
     #[arg(long, value_name = "DIR", help = state_dir_help())]
     pub state_dir: Option<PathBuf>,
 }

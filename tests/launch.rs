@@ -315,12 +315,7 @@ fn desktop_remote_reopens_on_server_and_reports_here() {
     assert!(!h.join("server/server's files").exists());
 }
 
-#[test]
-fn desktop_local_starts_exclusively_and_reports_active() {
-    let dir = tempdir().unwrap();
-    let h = dir.path();
-    fixture(h);
-    config(h, r#"{"dest":"~/new/nested"}"#);
+fn silent_tracker(h: &Path) -> std::net::TcpListener {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let url = format!("http://{}/a", listener.local_addr().unwrap());
     let file = h.join("sample file.torrent");
@@ -334,6 +329,75 @@ fn desktop_local_starts_exclusively_and_reports_active() {
         .concat(),
     )
     .unwrap();
+    listener
+}
+
+#[test]
+fn remote_stop_uses_the_requested_state_directory_and_hash_prefix() {
+    let dir = pair();
+    let h = dir.path();
+    let _listener = silent_tracker(h);
+    success(
+        cli(h)
+            .args([
+                "download",
+                "sample file.torrent",
+                "--detach",
+                "--dest",
+                "out",
+                "--state-dir",
+                "custom",
+            ])
+            .output()
+            .unwrap(),
+    );
+    success(
+        cli(h)
+            .args(["stop", &HASH[..8], "--state-dir", "custom"])
+            .output()
+            .unwrap(),
+    );
+    let state = fs::read(h.join(format!("server/custom/{HASH}.json"))).unwrap();
+    assert_eq!(
+        serde_json::from_slice::<serde_json::Value>(&state).unwrap()["status"],
+        "stopped"
+    );
+}
+
+#[test]
+fn stop_requires_a_match_and_preserves_the_partial_file() {
+    let dir = tempdir().unwrap();
+    let h = dir.path();
+    fixture(h);
+    let _listener = silent_tracker(h);
+    success(
+        cli(h)
+            .args([
+                "download",
+                "sample file.torrent",
+                "--detach",
+                "--dest",
+                "out",
+            ])
+            .output()
+            .unwrap(),
+    );
+    failure(cli(h).args(["stop", ""]).output().unwrap());
+    failure(cli(h).args(["stop", "other"]).output().unwrap());
+    assert_eq!(records(h)[0]["status"], "downloading");
+    assert!(success(cli(h).args(["stop", "PAYLO"]).output().unwrap()).contains("stopped"));
+    assert_eq!(records(h)[0]["status"], "stopped");
+    assert!(h.join("out/payload.bin").exists());
+    failure(cli(h).args(["stop", "PAYLO"]).output().unwrap());
+}
+
+#[test]
+fn desktop_local_starts_exclusively_and_reports_active() {
+    let dir = tempdir().unwrap();
+    let h = dir.path();
+    fixture(h);
+    config(h, r#"{"dest":"~/new/nested"}"#);
+    let listener = silent_tracker(h);
     let text = success(open(h));
     assert!(text.contains("Downloading"), "{text}");
     assert_eq!(

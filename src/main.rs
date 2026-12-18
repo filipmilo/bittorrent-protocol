@@ -58,6 +58,7 @@ async fn dispatch(cli: Cli) -> Result<ExitCode, String> {
         Command::Open { torrent } => download(desktop::request(torrent, false), None).await,
         Command::Download(args) => download(args, None).await,
         Command::Status(args) => show_status(args),
+        Command::Stop(args) => attach::stop(args).await,
         Command::Attach(args) => attach::run(args).await,
     }
 }
@@ -190,10 +191,10 @@ async fn run_tui(
     progress_tx: tokio::sync::mpsc::UnboundedSender<tui::ProgressEvent>,
     progress_rx: tokio::sync::mpsc::UnboundedReceiver<tui::ProgressEvent>,
 ) -> Result<ExitCode, String> {
-    let (shutdown_tx, shutdown_rx) = tokio::sync::watch::channel(false);
-    let task = tokio::spawn(prepared.run(progress_tx, shutdown_rx));
+    let shutdown_tx = prepared.stop_sender();
+    let task = tokio::spawn(prepared.run(progress_tx));
     let outcome = run_dashboard(tui::app::App::new(progress_rx, Instant::now()));
-    let _ = shutdown_tx.send(true);
+    shutdown_tx.send_replace(true);
     let result = task.await.map_err(|error| error.to_string())?;
     let summary = outcome?;
     if let protocol::download_task::Outcome::Failed(reason) = result

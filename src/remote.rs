@@ -3,7 +3,7 @@ use std::io::{self, IsTerminal, Read, Write};
 use std::process::{Command as Process, ExitCode, Output, Stdio};
 
 use crate::cli::{
-    AttachArgs, Command, DownloadArgs, RunMode, StatusArgs, run_mode, state_dir_from_env,
+    AttachArgs, Command, DownloadArgs, RunMode, StatusArgs, StopArgs, run_mode, state_dir_from_env,
 };
 use crate::detach::{Started, Startup};
 use crate::{attach, config, download, show_status, start_detached};
@@ -17,6 +17,7 @@ const VERSION: u8 = 1;
 enum Action {
     Download(DownloadArgs),
     Status(StatusArgs),
+    Stop(StopArgs),
 }
 
 #[derive(Serialize, Deserialize)]
@@ -42,6 +43,7 @@ fn ssh(host: &str, terminal: bool) -> Process {
 
 pub fn run(host: &str, command: Command) -> Result<ExitCode, String> {
     let result = match command {
+        Command::Stop(args) => submit(host, Action::Stop(args), false),
         Command::Attach(args) => terminal(host, args, false),
         Command::Status(args) => submit(host, Action::Status(args), false),
         Command::Download(mut args) => {
@@ -125,7 +127,7 @@ fn submit(host: &str, action: Action, follow: bool) -> Result<ExitCode, String> 
             }
             (bytes, args.detach, args.state_dir.clone())
         }
-        Action::Status(_) => (Vec::new(), false, None),
+        Action::Status(_) | Action::Stop(_) => (Vec::new(), false, None),
     };
     let output = send_request(host, action, bytes, detached)?;
     let code = output.status.code().unwrap_or(1) as u8;
@@ -231,6 +233,7 @@ pub async fn receive(terminal: Option<String>) -> Result<ExitCode, String> {
     let mut input = io::stdin().lock();
     let request = read_header(&mut input)?;
     match request.action {
+        Action::Stop(args) if request.length == 0 => attach::stop(args).await,
         Action::Status(args) if request.length == 0 => show_status(args),
         Action::Download(mut args) if args.detach != args.headless => {
             let mut staged =

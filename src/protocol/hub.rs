@@ -24,7 +24,7 @@ impl Snapshot {
             ProgressEvent::PieceDownloaded => self.downloaded += 1,
             ProgressEvent::BytesReceived(_) => self.receives_block_updates = true,
             ProgressEvent::Peers(_) => self.peers = Some(event.clone()),
-            ProgressEvent::Completed | ProgressEvent::Failed { .. } => {
+            ProgressEvent::Stopped | ProgressEvent::Completed | ProgressEvent::Failed { .. } => {
                 self.terminal = Some(event.clone());
             }
             _ if event.log_line().is_some() => {
@@ -202,7 +202,8 @@ pub(super) mod tests {
         }
         tx.send(ProgressEvent::PieceDownloaded).unwrap();
         let now = std::time::Instant::now();
-        let mut viewer = crate::tui::app::App::new_attached(rx, now);
+        let mut viewer =
+            crate::tui::app::App::new_attached(rx, now, tokio::sync::oneshot::channel().0);
         viewer.apply_pending_events(now);
         assert_eq!(viewer.summary(now).downloaded_pieces, 3);
         assert_eq!(viewer.summary(now).bytes, 0);

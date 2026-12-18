@@ -79,6 +79,7 @@ pub enum ProgressEvent {
     },
     EndGame,
     Completed,
+    Stopped,
     Failed {
         reason: String,
     },

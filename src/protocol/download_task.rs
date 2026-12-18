@@ -397,18 +397,24 @@ impl RunningDownload {
         })
     }
 
-    pub async fn run(
-        self,
-        progress_tx: UnboundedSender<ProgressEvent>,
-        shutdown: watch::Receiver<bool>,
-    ) -> Outcome {
+    pub fn stop_sender(&self) -> watch::Sender<bool> {
+        self.socket.download_stop.clone()
+    }
+
+    pub async fn run(self, progress_tx: UnboundedSender<ProgressEvent>) -> Outcome {
         let PreparedDownload {
             session,
             lock: _lock,
             ..
         } = self.prepared;
         let socket = self.socket;
-        let outcome = session.run(progress_tx, shutdown).await;
+        let outcome = session
+            .run(progress_tx.clone(), socket.download_stop.subscribe())
+            .await;
+        if outcome == Outcome::Stopped {
+            let _ = progress_tx.send(ProgressEvent::Stopped);
+        }
+        drop(progress_tx);
         socket.finish().await;
         outcome
     }

@@ -56,13 +56,15 @@ tessera status --state-dir "$STATE"
 tessera attach --state-dir "$STATE"
 ```
 
-Press **Esc** to close the attached TUI while the download keeps running. Without `--detach`, a local download opens the TUI on a terminal, where **Esc** stops the download. Pass `--headless` to run in the foreground without the TUI. Redirecting stdout or running without a terminal also selects headless mode.
+In the attached TUI, press **S** to stop the download and save progress or **Esc** to detach and leave it running. Without `--detach`, a local download opens the TUI on a terminal, where **Esc** stops the download. Pass `--headless` to run in the foreground without the TUI. Redirecting stdout or running without a terminal also selects headless mode.
 
-`status` lists saved downloads. Add `--json` for the raw state records. Both `status` and `attach` accept a case-insensitive name substring or info-hash prefix as their optional query. `attach` requires exactly one matching active download. If several are listed, retry with a specific hash prefix.
+`status` lists saved downloads. Add `--json` for the raw state records. `status` and `attach` accept a case-insensitive name substring or info-hash prefix as their optional query. `stop` requires a query. Both `attach` and `stop` require exactly one matching active download. If several are listed, retry with a specific hash prefix.
 
 The CLI uses `--dest`, then the configured destination, then the current directory. Use the same destination and state directory when resuming. The state directory is chosen from `--state-dir`, `TESSERA_STATE_DIR`, `$XDG_STATE_HOME/tessera`, then `~/.local/state/tessera`. It stores a JSON progress record, a copy of the torrent, a lock and a live Unix socket keyed by info hash. A saved download that has gone more than 15 seconds without an update appears as `interrupted` in the status table.
 
 The dashboard shows the piece number under `IN FLIGHT` and the bytes received for that piece under `RECEIVED`. Transfer speed includes incoming blocks. The piece count and saved progress advance after verification and writing to disk. A peer with outstanding requests gets 90 seconds to deliver the next valid block before Tessera disconnects and releases its requests.
+
+To stop a download from another terminal, use a name or hash prefix from `status`, for example `tessera stop debian --state-dir "$STATE"`. The worker must support stop requests. Resume by repeating the download command with the same destination and state directory.
 
 Foreground headless logs go to stdout by default. TUI and detached downloads default to `tessera.log` in the state directory. Use `--log-file` to choose a different path.
 
@@ -81,7 +83,7 @@ Create `~/.config/tessera/config.json` on the machine where you run commands. If
 }
 ```
 
-With this setting, `download`, `open`, `status` and `attach` default to the SSH alias `nas`. Use `--local` for this computer or `--host user@server` to select another machine for one command. Changing the default leaves existing jobs and data on their original machine.
+With this setting, `download`, `open`, `status`, `attach` and `stop` default to the SSH alias `nas`. Use `--local` for this computer or `--host user@server` to select another machine for one command. Changing the default leaves existing jobs and data on their original machine.
 
 Each machine uses its own `dest`. Set it to an absolute path or one beginning with `~/`. For example, put the following in the SSH user's config on the server.
 
@@ -100,6 +102,7 @@ ssh -o BatchMode=yes nas tessera --version
 tessera --host nas download "$TORRENT" --detach
 tessera --host nas status --json
 tessera --host nas attach debian
+tessera --host nas stop debian
 tessera --local status
 ```
 
@@ -142,6 +145,7 @@ Commands:
   download         Download a torrent
   status           Show saved download status
   attach           Attach the TUI to a running download
+  stop             Stop one running download and keep its progress
   help             Print this message or the help of the given subcommand(s)
 
 Options:
@@ -219,6 +223,21 @@ Usage: tessera attach [OPTIONS] [QUERY]
 
 Arguments:
   [QUERY]  Name substring or info-hash prefix
+
+Options:
+      --host <HOST>      Run on an SSH host instead of the configured target
+      --state-dir <DIR>  Directory for state and logs [default: $TESSERA_STATE_DIR, else $XDG_STATE_HOME/tessera, else ~/.local/state/tessera]
+      --local            Run on this machine, ignoring the configured host
+  -h, --help             Print help
+```
+
+```text
+Stop one running download and keep its progress
+
+Usage: tessera stop [OPTIONS] <QUERY>
+
+Arguments:
+  <QUERY>  Name substring or info-hash prefix
 
 Options:
       --host <HOST>      Run on an SSH host instead of the configured target
